@@ -79,6 +79,8 @@ static func index_for(item: String) -> int:
 		if item.contains(pair[0]): return pair[1]
 	return 55
 static func draw(canvas: Node,item: String,area: Rect2,show_seal: bool = true) -> void:
+	if preload("res://fishing_art.gd").draw_item(canvas,item,area):
+		return
 	if preload("res://fish_art.gd").COLORS.has(item):
 		preload("res://fish_art.gd").paint(canvas,item,area.get_center(),minf(area.size.x,area.size.y)/55.0)
 		return

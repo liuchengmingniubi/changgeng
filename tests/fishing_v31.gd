@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Fishing=preload("res://village_fishing.gd")
+const Gear=preload("res://fishing_gear.gd")
 func _initialize() -> void: call_deferred("run")
 
 func run() -> void:
@@ -11,6 +12,10 @@ func run() -> void:
 	while g.dialogue_panel.visible: g.next_dialog()
 	g.step=11
 	g.flags={"training_done":true,"village_weather":{"day":g.farming.day,"start":-1,"finish":-1}}
+	g.inventory[Gear.ROD_ORDER[0]]=1
+	g.inventory[Gear.BAIT_ORDER[0]]=50
+	g.flags["fishing_rod"]=Gear.ROD_ORDER[0]
+	g.flags["fishing_bait"]=Gear.BAIT_ORDER[0]
 	g.scene_id="village"
 	g.time_minutes=630
 	g.setup_scene()
@@ -77,7 +82,7 @@ func run() -> void:
 	g.inventory["面粉"]=1
 	var coins: int=g.coins
 	assert(g.commerce.transact(g,"merchant","银沙鲫",1,true))
-	assert(g.coins==coins+8 and g.inventory["银沙鲫"]==1)
+	assert(g.coins==coins+10 and g.inventory["银沙鲫"]==1)
 	assert(g.cooking.make("河鲜饼",g) and g.inventory["银沙鲫"]==0)
 	g.energy=20
 	assert(g.cooking.finish_eating("河鲜饼",g) and g.energy==60)

@@ -1492,6 +1492,7 @@ func swap_bag_order(first: String,second: String) -> void:
 	show_inventory()
 
 func item_description(key: String) -> String:
+	if preload("res://fishing_gear.gd").has_item(key): return preload("res://fishing_gear.gd").description(key)
 	if commerce.SELL.has(key) and key!="沙麦": return "沙河鲜鱼 · 康裕收购价 %d 文"%commerce.SELL[key]+(" · 可制河鲜饼" if key=="银沙鲫" else "")
 	if key=="河鲜饼": return "鲜鱼裹面烙熟，恢复 40 点精力。"
 	if key in ["白银","黄金"]: return "珍贵金属材料，供后续制作饰品使用；当前保留，不设置饰品配方。"

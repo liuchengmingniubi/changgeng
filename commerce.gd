@@ -2,13 +2,16 @@ extends RefCounted
 const Catalog=preload("res://craft_catalog.gd")
 const Market=preload("res://village_market.gd")
 const Wood=preload("res://jade_theme.gd")
-const SELL={"沙麦":6,"银沙鲫":8,"青鳞鲤":13,"石斑鳅":15,"月牙鲶":21,"赤尾鳟":26,"金背鲤":38}
+const Gear=preload("res://fishing_gear.gd")
+const SELL={"沙麦":6,"银沙鲫":10,"青鳞鲤":18,"石斑鳅":26,"月牙鲶":40,"赤尾鳟":58,"金背鲤":96}
 func stock(g: Node,owner: String) -> Dictionary:
 	if owner.begins_with("stall_"): return Market.stock(g,owner)
 	if owner=="smith": return {}
 	if owner=="leather": return {"粗布":{"price":3,"level":1}}
 	var result: Dictionary={"铁锭":{"price":50,"level":1,"limit":5},"铜锭":{"price":45,"level":1,"limit":5},"兽皮":{"price":20,"level":1,"limit":16},"初始种子":{"price":8,"level":1},"药草种子":{"price":12,"level":1},"浅泉石坠":{"price":30,"level":1},"赤铜戒":{"price":40,"level":1},"皮绳手环":{"price":35,"level":1},"旧布腰带":{"price":20,"level":1}}
 	if g.flags.get("chapter1_complete",false): result.merge({"甘草":{"price":18,"level":1},"清心草":{"price":25,"level":1}})
+	for item in Gear.ROD_ORDER + Gear.BAIT_ORDER:
+		result[item]={"price":Gear.buy_price(item),"level":1}
 	for item in Catalog.RECIPES:
 		var r: Dictionary=Catalog.RECIPES[item]
 		if r.book!="": result[r.book]={"price":int(r.price),"level":int(r.level)}
@@ -25,7 +28,7 @@ func error(g: Node,owner: String,item: String,count: int,selling: bool=false) ->
 	var service:=service_error(g,owner)
 	if service!="": return service
 	if selling:
-		if owner!="merchant" or not SELL.has(item): return "店主不收购此物品"
+		if owner!="merchant" or (not SELL.has(item) and not Gear.SELL.has(item)): return "店主不收购此物品"
 		if int(g.inventory.get(item,0))<count: return "持有数量不足"
 		return ""
 	var listing: Dictionary=stock(g,owner).get(item,{})
@@ -39,7 +42,8 @@ func transact(g: Node,owner: String,item: String,count: int,selling: bool=false)
 	var reason:=error(g,owner,item,count,selling)
 	if reason!="": g.toast(reason); return false
 	if selling:
-		g.inventory[item]=int(g.inventory[item])-count; g.change_coins(int(SELL[item])*count,"出售物品·"+item)
+		var unit: int=int(SELL.get(item,Gear.SELL.get(item,0)))
+		g.inventory[item]=int(g.inventory[item])-count; g.change_coins(unit*count,"出售物品·"+item)
 	else:
 		var price: int=int(stock(g,owner)[item].price)
 		if stock(g,owner)[item].has("limit"):
@@ -72,10 +76,14 @@ func show(g: Node,owner: String="merchant",books_only: bool=false) -> void:
 	if owner=="merchant" and not books_only:
 		list.add_child(small(g,"制作书 · 按等级开放",func(): show(g,owner,true)))
 		list.add_child(small(g,"出售沙麦 · 单价6文 · 持有%d" % int(g.inventory.get("沙麦",0)),func(): show_quantity(g,owner,"沙麦",true,false)))
-		for key in SELL:
-			var fish: String=key
+		var sellables: Array=SELL.keys()
+		for gear_item in Gear.ROD_ORDER + Gear.BAIT_ORDER:
+			if not sellables.has(gear_item): sellables.append(gear_item)
+		for key in sellables:
+			var fish: String=str(key)
 			if fish!="沙麦" and int(g.inventory.get(fish,0))>0:
-				list.add_child(small(g,"出售%s · 单价%d文 · 持有%d" % [fish,SELL[fish],g.inventory[fish]],func(): show_quantity(g,owner,fish,true,false)))
+				var unit: int=int(SELL.get(fish,Gear.SELL.get(fish,0)))
+				list.add_child(small(g,"出售%s · 单价%d文 · 持有%d" % [fish,unit,g.inventory[fish]],func(): show_quantity(g,owner,fish,true,false)))
 		if not g.flags.get("chapter1_complete",false): list.add_child(g.label("甘草、清心草：完成第一章后开放购买。",14))
 	g.modal_body.add_child(small(g,"返回商铺" if books_only else ("返回制作" if owner!="merchant" else "关闭"),func():
 		if books_only: show(g,"merchant",false)
@@ -169,7 +177,7 @@ func draw_product(buy: Button,g: Node,product: String,entry: Dictionary) -> void
 func show_quantity(g: Node,owner: String,item: String,selling: bool,books_only: bool) -> void:
 	g.inventory_ui.prepare(g,("出售 · " if selling else "购买 · ")+item)
 	var listing: Dictionary=stock(g,owner).get(item,{})
-	var price: int=int(SELL.get(item,0)) if selling else int(listing.get("price",0))
+	var price: int=int(SELL.get(item,Gear.SELL.get(item,0))) if selling else int(listing.get("price",0))
 	var pane:=ScrollContainer.new(); pane.custom_minimum_size=Vector2(1080,350); pane.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	var body:=VBoxContainer.new(); pane.add_child(body); g.modal_body.add_child(pane)
 	var info: Label=g.label(g.item_description(item),14); info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; info.custom_minimum_size.x=1000; body.add_child(info)
