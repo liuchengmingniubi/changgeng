@@ -187,3 +187,50 @@ $env:APPDATA = Join-Path $PWD '_userdata'
   - 非无头 `--path . --resolution 1280x800 --script res://tests/capture_fishing_v33.gd --quit-after 600` → 7 张 `CAPTURE ... (1280, 800)`、两条 PASS 与 `CAPTURE DONE`，退出码 0。截图不能在本执行环境直接回显，已用 Pillow 逐张检查中心卡片底色、区域均值/极差与 ASCII 灰度构图；最终实机观感请打开 `previews/v033/fishing_catch.png`、`fishing_ready.png` 或运行游戏验收。
 
 本轮文件：`village_fishing.gd`、`fishing_gear.gd`、`tests/fishing_gear_v33.gd`、`tests/fishing_v31.gd`、`tests/capture_fishing_v33.gd`、`previews/v033/fishing_{ready,fight,cast,bite,catch_leap,catch}.png`（`fishing_craft.png` 未变）。
+
+## 实机美术修订第三轮：鱼塘、背景与木板路（2026-12-27，用户反馈“鱼塘和背景和木板路改优化”）
+
+前两轮只动了钓竿与钓获演出，水面、远岸背景和木钓台仍是旧版平涂。本轮重画这三层，不改任何素材文件、不改数值、不改接口。
+
+### 1. 绘制层拆分
+
+- 旧 `_draw_scene()` 是一整段 90 行的直绘；现在拆成 `_draw_sky(night)`、`_draw_dunes(night)`、`_draw_bank(night)`、`_draw_water(night)`、`_draw_rain()`、`_draw_dock(night)`，`_draw_scene()` 只负责顺序与两段 `draw_set_transform`（天空不动 → 抬升 82px 画水岸 → 还原画全屏雨丝 → 再抬升画木台）。新增工具函数 `_ramp(stops, t)`、`_sky_stops()`、`_cloud(at, s, col)`、`_dock_tint(i)`、`_ridge_bands(crest, offsets, top_col, base_col)`。
+- 世界层保持原有像素关系：水面仍从场景 `y=340`（屏幕 258）起，`dock_top=603.0-WORLD_LIFT=521`（屏幕 439），台口 `Color("3b2416")` 7px 描边仍盖住 517.5–524.5，`HERO_FOOT=(640,732)` 不变。已有像素断言（`(400,260)` 是水、`(400,518)` 是木台描边、`(676,658)` 竿高光、`(470,175)` 卡片）全部继续成立。
+
+### 2. 天空与远岸背景
+
+- 天空由 26 段 `_ramp` 插值渐变（白昼 `5c9cb9→8fbcc8→d5d8b9`、雨天灰调、夜里 `0b1424→1d2a44→44506b`），加地平线薄雾、日/月多层辉光与浅色核心、月面环形山、夜间 44 颗带正弦闪烁的星、分速度漂移的三层云（`_cloud` 由三段圆弧 + 一块矩形拼成，带顶部提亮）以及晴日三只飞鸟。
+- 远山改成“山体分带”：`_ridge_bands()` 把山脊线按 9/26/62/340px 的深度平移出多条闭合多边形，逐带在 `far` 与 `haze` 之间插值填色，因此不再是一整块平涂；顶缘另画受光描边，脊上补 11 道褶皱暗纹。
+- 对岸条从 42px 素色改为：土壤层 + 168 根按索引定位的草叶（含轻微摆动）+ 9 丛灌木 + 11 块碎石 + 34 根三叶芦苇（主茎、两侧叶、穗）+ 7 棵远岸白杨（树干 + 四层树冠）。
+
+### 3. 河水
+
+- 14 段远景到近景渐变（`4b93a6 → 2f7386 → 1d5262`，雨天/夜间各一套），岸边加暗带与一条亮水线，芦苇与白杨在水面留 20 条错位倒影。
+- **日/月倒影光柱**：54 行、每行两层（一层柔光 + 一层实芯），宽度随深度变宽、随 `sin(clock)` 摆动碎裂，另加 7 片顶部碎光。实测这一列水面亮度 0.449，旁边普通水面 0.335。
+- 42 条远近不同速度、长度、粗细的波纹，9 条缓行焦散弧，16 个高光星，5 处随机自然水花，雨纹仍只跟着水面走。
+
+### 4. 木板路（木钓台）
+
+- 12 块独立船板：`_dock_tint(i)` 给每块板独立色差（±0.05 明度 + 通道微扰），板缝一暗一亮，板口上沿补 1px 倒角高光；每块板再画 5 条顺板缝方向的弯曲木纹（其中一条是浅色高光纹），夜里整体压暗。
+- 3 道横撑（越近越粗、两端 7 颗铆钉）、46 道风化痕、9 个木结、14 个钉眼、两侧木桩（阴影 + 圆柱明暗 + 缆绳下垂 + 三道缠绳）、底部整体渐暗、双脚接触阴影（外 88px + 内 52px 双层）。
+
+### 5. 美术验收：新增截图与断言
+
+- `village_fishing.gd` 的 `_draw()` 支持 `FISHING_CLEAN_SHOT=1`（`OS.get_environment`）跳过状态条与木匣面板，只画世界层 + 钓获卡，便于美术验收；默认不设置，实机行为不变。
+- 新增 `tests/capture_fishing_art.gd`（**不要加 `--headless`**）：输出 `previews/v033/art_day.png / art_dusk.png / art_night.png / art_rain.png` 四张世界层截图，并断言三件事：① 无云列的天空渐变最大单步亮度差 < 0.045 且至少 4 个色阶（实测 0.012）；② 木台同排相邻像素的明度跳变 ≥ 10 次，即每块板单独着色（实测 49）；③ 光柱列水面亮度比普通水面高 0.035 以上（实测 0.449 vs 0.335），夜晚水面均值 < 0.30。
+- 另用 Pillow 做“平涂瓦片”体检（32×32 分块、亮度标准差 < 2 记为无纹理）：第一版 1000 块里有 54 块，加水体分带与板内木纹后降到 8 块，剩下的都是板面内部的小块。
+
+### 6. 验证结果（Godot 4.3，工作区根，`APPDATA` 指向 `_userdata`）
+
+- `--headless --path . --script res://tests/fishing_gear_v33.gd` → 8 条 `PASS`；
+- `--headless --path . --script res://tests/fishing_v31.gd` → `PASS 3 piers, casts, fights, …`；
+- `--headless --path . --script res://tests/smoke.gd` → `PASS: complete opening, out-of-order exploration, crafting, relationships, save/load`；
+- `--headless --path . --script res://tests/last_shoes_v32.gd` → `PASS two puzzles, both endings, …`；
+- 非无头 `--path . --resolution 1280x800 --script res://tests/capture_fishing_art.gd --quit-after 900` → `PASS day art: sky 0.012 step, 49 plank seams, beam 0.449 vs 0.335 at x=919` + `PASS dusk / night / rain variants`；
+- 非无头 `--path . --resolution 1280x800 --script res://tests/capture_fishing_v33.gd --quit-after 900` → 7 张 `CAPTURE` + 两条 PASS（重跑后 `fishing_ready.png` 等已换成新场景）。
+
+### 7. 性能与已知问题
+
+- 世界层仍是同一个 `CanvasItem` 的 `_draw()`，每帧约 600–700 个绘图原语，没有新增节点、没有每帧遍历、没有分配大数组，`queue_redraw()` 的触发时机与旧版一致；水纹、云、芦苇的动效都只依赖 `clock` 的三角函数。
+- 已知问题：本执行环境无法把截图当图像回看，构图与配色只能用像素统计 + ASCII 灰度判断，最终观感请打开 `previews/v033/art_day.png`、`art_night.png`、`art_rain.png` 与 `fishing_ready.png` 实机确认。
+- 本轮文件：`village_fishing.gd`、新增 `tests/capture_fishing_art.gd`、`previews/v033/art_{day,dusk,night,rain}.png`、`previews/v033/fishing_{ready,craft,fight,cast,bite,catch_leap,catch}.png` 重出、本开发日志。未改动 ChatGPT 的工作目录、素材与数值表。
