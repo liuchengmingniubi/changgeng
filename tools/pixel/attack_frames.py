@@ -1,5 +1,10 @@
 """陆承安的攻击分镜。每行是一格，从肘点、握点、空手位置到武器角度、侧倾和下沉。"""
 from dataclasses import dataclass
+from math import hypot, sqrt
+
+
+# Near-shoulder anchor in foot-relative cel pixels. Shared with the renderer.
+NEAR = ((-10, -35), (6, -34), (-5, -34), (-10, -35))
 
 
 @dataclass(frozen=True)
@@ -578,3 +583,82 @@ rise_front = four_directions("""
 -14 -33 -17 -26 16 -25 -139 0 0
 """, 14)
 CLIPS["sword_rise"] = rise_times, rise_front
+
+
+# The locked renderer pins the torso to one shoulder in every frame. Keep the
+# sword arm on that shoulder as a rigid two-bone chain: the authored grip
+# reach and elbow points used to stretch the sleeve to 2.5x its resting
+# length over a swing. These lengths are fixed for all four directions, and
+# the elbow is the nearest two-circle solution to the authored elbow pose.
+SWORD_ARM_UPPER = 10.5
+SWORD_ARM_FORE = 8.5
+SWORD_ARM_MIN_REACH = 6.0
+SWORD_ARM_MAX_REACH = 19.0
+
+
+def _stable_sword_arm(frame, direction):
+    sx, sy = NEAR[direction]
+    hx, hy = frame.grip
+    dx, dy = hx - sx, hy - sy
+    reach = hypot(dx, dy)
+    ux, uy = (dx / reach, dy / reach) if reach > 0.001 else (0.0, 1.0)
+    target = min(max(reach, SWORD_ARM_MIN_REACH), SWORD_ARM_MAX_REACH)
+    grip = frame.grip
+    if abs(target - reach) > 0.001:
+        # Clamped hands are rounded on the pixel grid. Search the adjacent
+        # lattice for the closest in-range point instead of rounding outside
+        # the arm's reachable circle.
+        ideal_x, ideal_y = sx + ux * target, sy + uy * target
+        base = (round(ideal_x), round(ideal_y))
+        best, best_error = None, None
+        for ox in (-1, 0, 1):
+            for oy in (-1, 0, 1):
+                candidate = (base[0] + ox, base[1] + oy)
+                candidate_reach = hypot(candidate[0] - sx, candidate[1] - sy)
+                if SWORD_ARM_MIN_REACH <= candidate_reach <= SWORD_ARM_MAX_REACH:
+                    error = (candidate[0] - ideal_x) ** 2 + (candidate[1] - ideal_y) ** 2
+                    if best_error is None or error < best_error:
+                        best, best_error = candidate, error
+        if best is None:
+            best = (round(sx + ux * SWORD_ARM_MAX_REACH), round(sy + uy * SWORD_ARM_MAX_REACH))
+        grip = best
+    gx, gy = grip[0] - sx, grip[1] - sy
+    reach = min(max(hypot(gx, gy), abs(SWORD_ARM_UPPER - SWORD_ARM_FORE) + 0.02),
+                SWORD_ARM_UPPER + SWORD_ARM_FORE - 0.02)
+    reach_unit_x, reach_unit_y = gx / hypot(gx, gy), gy / hypot(gx, gy)
+    along = (SWORD_ARM_UPPER ** 2 - SWORD_ARM_FORE ** 2 + reach ** 2) / (2.0 * reach)
+    height = sqrt(max(0.0, SWORD_ARM_UPPER ** 2 - along ** 2))
+    mid_x, mid_y = sx + reach_unit_x * along, sy + reach_unit_y * along
+    candidates = [
+        (mid_x - reach_unit_y * height, mid_y + reach_unit_x * height),
+        (mid_x + reach_unit_y * height, mid_y - reach_unit_x * height),
+    ]
+    elbow = min(candidates, key=lambda p: (p[0] - frame.elbow[0]) ** 2 + (p[1] - frame.elbow[1]) ** 2)
+    return Frame((round(elbow[0]), round(elbow[1])), grip, frame.spare, frame.angle, frame.shift, frame.dip)
+
+
+def _stabilize_sword_arms():
+    for clip in ("sword", "sword_thrust", "sword_rise"):
+        times, rows = CLIPS[clip]
+        fixed_rows = []
+        for direction, row in enumerate(rows):
+            fixed_row = []
+            previous_pose = None
+            for frame in row:
+                pose = _stable_sword_arm(frame, direction)
+                signature = (pose.elbow, pose.grip, pose.angle)
+                if signature == previous_pose:
+                    # Three thrust frames used to differ only by reach beyond
+                    # the new limit. Holding the fully extended hand for two
+                    # identical drawings reads as a dropped frame; settle the
+                    # blade by one degree so the hold stays alive on the
+                    # pixel grid (well inside the sword hit-window test).
+                    pose = Frame(pose.elbow, pose.grip, pose.spare, pose.angle - 1, pose.shift, pose.dip)
+                    signature = (pose.elbow, pose.grip, pose.angle)
+                fixed_row.append(pose)
+                previous_pose = signature
+            fixed_rows.append(tuple(fixed_row))
+        CLIPS[clip] = (times, tuple(fixed_rows))
+
+
+_stabilize_sword_arms()

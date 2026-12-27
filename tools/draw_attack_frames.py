@@ -9,7 +9,9 @@ from statistics import median
 
 from PIL import Image, ImageDraw
 
-from .pixel.attack_frames import CLIPS
+from .pixel.attack_frames import (
+    CLIPS, NEAR, SWORD_ARM_UPPER, SWORD_ARM_FORE,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +49,6 @@ ITEMS = {
     "": ("fist", "fist"),
 }
 
-NEAR = ((-10, -35), (6, -34), (-5, -34), (-10, -35))
 FAR = ((10, -35), (-9, -33), (8, -33), (11, -35))
 IDLE_ANGLES = {
     "hoe": (289, 279, 29, 221),
@@ -388,6 +389,16 @@ def write_metadata(layouts):
             text += "\t\t[" + ", ".join(f"Vector2{f.grip}" for f in row) + "],\n"
         text += "\t],\n"
     text += "}\n"
+    text += "const ELBOWS := {\n"
+    for clip in SWORD_CLIPS:
+        text += f'\t"{clip}": [\n'
+        for row in CLIPS[clip][1]:
+            text += "\t\t[" + ", ".join(f"Vector2{f.elbow}" for f in row) + "],\n"
+        text += "\t],\n"
+    text += "}\n"
+    text += "const SWORD_SHOULDER := [" + ", ".join(f"Vector2{p}" for p in NEAR) + "]\n"
+    text += f"const SWORD_ARM_UPPER := {SWORD_ARM_UPPER}\n"
+    text += f"const SWORD_ARM_FORE := {SWORD_ARM_FORE}\n"
     (ROOT / "hero_attack_frame_data.gd").write_text(text, encoding="utf-8")
 
 
