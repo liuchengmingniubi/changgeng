@@ -1,11 +1,13 @@
 extends Button
 var item_name := ""
 var quantity := 0
-var cooldown_seconds:=0.0
+var unavailable := false
 var icon_font: Font
 var selected := false
 var jade := false
 var golden := false
+var number := 0
+const Wood = preload("res://jade_theme.gd")
 var slot_minimum := Vector2(92,68)
 var drag_payload := {}
 signal dropped(payload: Dictionary)
@@ -22,10 +24,10 @@ func _gui_input(event: InputEvent) -> void:
 
 func _make_custom_tooltip(_for_text: String) -> Object:
 	var panel:=PanelContainer.new()
-	var style:=StyleBoxFlat.new(); style.bg_color=Color("e0e5cdfc"); style.border_color=Color("b79555"); style.set_border_width_all(2); style.set_content_margin_all(12)
+	var style:=StyleBoxFlat.new(); style.bg_color=Color("fff0c1"); style.border_color=Wood.EDGE; style.set_border_width_all(2); style.set_content_margin_all(12)
 	panel.add_theme_stylebox_override("panel",style)
 	var text:=RichTextLabel.new(); text.bbcode_enabled=true; text.fit_content=true; text.custom_minimum_size.x=360
-	text.add_theme_color_override("default_color",Color("244b3d")); text.add_theme_font_size_override("normal_font_size",14)
+	text.add_theme_color_override("default_color",Wood.INK); text.add_theme_font_size_override("normal_font_size",14)
 	if icon_font: text.add_theme_font_override("normal_font",icon_font)
 	text.text=tooltip_text; panel.add_child(text); return panel
 
@@ -51,25 +53,30 @@ func _ready() -> void:
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
 func _draw() -> void:
-	var border := Color("dbb95e") if is_hovered() or selected or has_focus() else (Color("84956e") if jade else Color("85694b"))
-	draw_style_box(make_style(Color("ced9b8") if jade else Color("293b39"),border),Rect2(Vector2.ZERO,size))
-	draw_rect(Rect2(5,5,size.x-10,size.y-10),Color("b5c59f") if jade else Color("35443c"),false,1)
-	if golden:
-		draw_rect(Rect2(1,1,size.x-2,size.y-2),Color("ddb850"),false,3)
-		if selected: draw_rect(Rect2(5,5,size.x-10,size.y-10),Color("fff0a4"),false,2)
-	if item_name=="":
-		draw_circle(size/2,2,Color("576154"))
+	var active:=selected or has_focus()
+	var fill:=Color("f1b567") if golden else Color("e4a45e")
+	if item_name.is_empty(): fill=Color("dea368")
+	if is_hovered(): fill=Color("ffcd7c")
+	if active: fill=Color("ffe099")
+	var r:=Rect2(Vector2.ZERO,size)
+	draw_style_box(Wood.box(fill,Wood.EDGE,3),r)
+	draw_style_box(Wood.box(Color.TRANSPARENT,Color("ffce75"),1,4),r.grow(-4))
+	draw_line(Vector2(6,size.y-6),size-Vector2(6,6),Color("b76837"),2)
+	if active:
+		draw_style_box(Wood.box(Color.TRANSPARENT,Color("fff370"),3),r.grow(1))
+		for x in [1,size.x-1]:
+			for y in [1,size.y-1]: draw_circle(Vector2(x,y),3,Color("fff8b2"))
+	if number and icon_font:
+		draw_colored_polygon(PackedVector2Array([Vector2(3,3),Vector2(24,3),Vector2(3,24)]),Color("90441c"))
+		draw_string(icon_font,Vector2(5,14),str(number),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
+	if item_name.is_empty():
+		draw_circle(size/2,2,Color("ae6a38"))
 		return
-	var target:=Rect2(Vector2(size.x/2-27,3),Vector2(54,54))
+	var side:=minf(size.x,size.y)*0.78
+	var target:=Rect2((size-Vector2.ONE*side)*0.5,Vector2.ONE*side)
 	preload("res://item_art.gd").draw(self,item_name,target)
-	if icon_font: draw_string(icon_font,Vector2(size.x-28,size.y-7),str(quantity),HORIZONTAL_ALIGNMENT_RIGHT,25,13,Color("294b39") if jade else Color("ffe9bc"))
-	if cooldown_seconds>0:
-		draw_arc(Vector2(size.x/2,28),24,-PI/2,-PI/2+TAU*clampf(cooldown_seconds/30,0,1),32,Color("f1d69a"),3)
-
-func make_style(bg: Color,border: Color) -> StyleBoxFlat:
-	var style:=StyleBoxFlat.new()
-	style.bg_color=bg
-	style.border_color=border
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	return style
+	if unavailable: draw_rect(target,Color("37130888"))
+	if icon_font and quantity>1:
+		var at:=Vector2(0,size.y-6)
+		draw_string_outline(icon_font,at,str(quantity),HORIZONTAL_ALIGNMENT_RIGHT,size.x-7,16,5,Color("451e0d"))
+		draw_string(icon_font,at,str(quantity),HORIZONTAL_ALIGNMENT_RIGHT,size.x-7,16,Color("fff8da"))

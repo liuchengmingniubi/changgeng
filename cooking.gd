@@ -3,9 +3,11 @@ const RECIPES := {
  "馒头":{"materials":{"面粉":1},"heal":20,"book":"《材料大全》"},
  "面条":{"materials":{"面粉":2},"heal":45,"book":"《材料大全》"},
  "草药饼":{"materials":{"面粉":1,"基础草药":1},"heal":30,"book":"《材料大全》"},
+ "河鲜饼":{"materials":{"面粉":1,"银沙鲫":1},"heal":40,"book":"《材料大全》"},
  "回血药水":{"materials":{"基础草药":2},"heal":0,"book":"《草药大全》"}}
-const ENERGY := {"馒头":20,"面条":45,"草药饼":30}
-const MILL_POS := Vector2(435,2130)
+const ENERGY := {"馒头":20,"面条":45,"草药饼":30,"河鲜饼":40}
+const MILL_POS := Vector2(-12,2914.5)
+const MILL_RETURN := MILL_POS + Vector2(0, 30)
 func available(item: String,game: Node) -> int:
 	if not RECIPES.has(item): return 0
 	var recipe: Dictionary=RECIPES[item]

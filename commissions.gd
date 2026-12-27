@@ -1,10 +1,12 @@
 extends RefCounted
 const Data=preload("res://commission_data.gd")
 const Catalog=preload("res://craft_catalog.gd")
-const BOARD_POS=Vector2(1890,1785)
+const BOARD_POS=Vector2(2955,1702.5)
 const DAY=1440.0
-const LIVE_ENEMIES=["甲壳虫","厚甲甲壳虫"]
-const AVAILABLE=["馒头","面条","草药饼","沙麦","面粉","初始种子","基础草药","回血药水","皮革","粗布","甲壳","厚甲片","铁锭","铜锭"]
+const LIVE_ENEMIES=["甲壳虫","厚甲甲壳虫","沙蝎","蝙蝠","岩背蜥"]
+const FIELD_UNLOCKS := {"沙蝎": 6, "蝙蝠": 8, "岩背蜥": 10}
+const FIELD_MATERIALS := ["蝎壳","蝎尾","蝠翼","蝠牙","岩鳞"]
+const AVAILABLE=["馒头","面条","草药饼","沙麦","面粉","初始种子","基础草药","回血药水","皮革","粗布","甲壳","厚甲片","铁锭","铜锭","蝎壳","蝎尾","蝠翼","蝠牙","岩鳞"]
 var rng=RandomNumberGenerator.new()
 var last_minute: int=-1
 func now(g: Node) -> float: return (g.farming.day-1)*DAY+g.time_minutes
@@ -29,8 +31,12 @@ func eligible(t: Dictionary,g: Node) -> bool:
 	if int(t.tier)==4 and (g.level<3 or not g.flags.get("training_done",false)): return false
 	for key in t.needs:
 		if t.kind in ["kill","elite"]:
-			if (str(t.base) if t.kind=="elite" else str(key)) not in LIVE_ENEMIES: return false
+			var enemy := str(t.base) if t.kind == "elite" else str(key)
+			if enemy not in LIVE_ENEMIES: return false
+			if FIELD_UNLOCKS.has(enemy) and not g.flags.get("training_done", false): return false
+			if t.kind == "elite" and g.level < int(FIELD_UNLOCKS.get(enemy, 3)): return false
 		elif str(key) not in AVAILABLE: return false
+		elif str(key) in FIELD_MATERIALS and not g.flags.get("training_done", false): return false
 	return true
 func slot(g: Node,index: int) -> Dictionary:
 	var s:=data(g)
@@ -91,7 +97,13 @@ func retire(g: Node,index: int,at: float,why: String) -> void:
 	if index==2:
 		g.combat.enemies=g.combat.enemies.filter(func(e): return int(e.get("warrant_uid",-1))!=int(q.uid))
 	g.toast(("悬赏令" if index==2 else "委托")+"已"+why)
-func near_board(g: Node) -> bool: return g.scene_id=="village" and g.player.distance_to(BOARD_POS)<=100
+func near_board(g: Node) -> bool:
+	if g.scene_id != "village": return false
+	if g.player.distance_to(BOARD_POS) <= 100: return true
+	for actor in g.actors:
+		if actor.id == "north_board" and g.player.distance_to(actor.pos) <= 100:
+			return true
+	return false
 func accept(g: Node,index: int,uid: int) -> bool:
 	update(g,true)
 	if index<0 or index>2 or not near_board(g): return false
@@ -283,8 +295,17 @@ func ensure_elite(g: Node) -> void:
 	for e in g.combat.enemies:
 		if int(e.get("warrant_uid",-1))==int(q.uid): return
 	q.spawn_day=g.life.service_day(g)
-	var t:=definition(str(q.id)); var at:=Vector2(2020,850)
+	var t:=definition(str(q.id))
+	if g.scene_id in g.frontier.DESERT_MAPS and g.scene_id != g.combat.habitat(t.base): return
+	var at := warrant_position(t.base)
 	g.combat.enemies.append({"kind":str(t.needs.keys()[0]),"base_kind":t.base,"warrant_uid":q.uid,"id":100000+int(q.uid),"pos":at,"home":at,"hp":t.hp,"max_hp":t.hp,"state":"idle","timer":1.0,"facing":Vector2.LEFT,"hurt":0.0,"velocity":Vector2.ZERO})
+
+func warrant_position(kind: String) -> Vector2:
+	return {
+		"甲壳虫": Vector2(2140, 1140), "厚甲甲壳虫": Vector2(2140, 760),
+		"沙蝎": Vector2(2400, 920), "蝙蝠": Vector2(3070, 760), "岩背蜥": Vector2(1860, 1470),
+	}.get(kind, Vector2(1770, 760))
+
 func draw(g: Node) -> void:
 	if g.scene_id!="village": return
 	var p: Vector2=BOARD_POS/g.world_layout.SCALE

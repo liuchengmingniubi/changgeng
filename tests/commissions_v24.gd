@@ -58,6 +58,20 @@ func run() -> void:
 	c.update(g,true); s=c.data(g)
 	assert(s.warrant.is_empty() and s.warrant_next==expired_at+1440)
 	for e in g.combat.enemies: assert(int(e.get("warrant_uid",-1))!=300)
+	# The new species can be targeted by existing templates and only their matching elite counts.
+	assert(c.eligible(c.definition("c27"), g) and c.eligible(c.definition("c28"), g))
+	assert(not c.eligible(c.definition("w4"), g))
+	g.level = 10
+	for id in ["w3", "w4", "w5", "w6"]:
+		var t: Dictionary = c.definition(id)
+		assert(c.eligible(t, g))
+		q = put(g, 2, id, 400 + int(id.substr(1)))
+		assert(c.accept(g, 2, int(q.uid)))
+		c.ensure_elite(g)
+		var spawned_elite: Dictionary = g.combat.enemies.back()
+		assert(g.combat.species(spawned_elite) == t.base)
+		c.event(g, "elite", spawned_elite.kind, 1, int(q.uid))
+		assert(c.complete(g, q) and c.claim(g, 2, int(q.uid)))
 	# Reward pools are stage gated; gold/silver are real persistent material stacks.
 	c.rng.seed=12345; var silver:=false; var gold:=false; var accessory:=false; var mold:=false
 	for i in range(1000):

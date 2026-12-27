@@ -14,7 +14,7 @@ func run() -> void:
 	await process_frame; g.set_process(false); close_dialog(g)
 	g.flags={}; g.hearts={}; g.step=11; g.scene_id="village"; g.player=Vector2(1000,800)
 	g.npc_life.live.elder={"scene":"village","pos":g.player+Vector2(30,0),"status":"休息"}
-	for item in ["军用旧铁剑","铁钩镰","军用铁锤","破旧铁甲","赤铜戒","旧布腰带","锄头","斧子","镐子","稿子","父母遗书","《草药大全》","军籍腰牌","秦二郎的遗物"]:
+	for item in ["军用旧铁剑","军用铁枪","军用铁锤","破旧铁甲","赤铜戒","旧布腰带","锄头","斧子","镐子","稿子","父母遗书","《草药大全》","军籍腰牌","秦二郎的遗物"]:
 		hold(g,item); assert(not g.gifting.allowed(item,g)); assert(not g.gifting.offer("elder",g))
 	for item in ["甲壳","皮革","馒头","回血药水","初始种子","药草种子","制作书·甲壳盔"]: assert(g.gifting.allowed(item,g))
 	hold(g,"馒头"); var before: Dictionary=g.inventory.duplicate()

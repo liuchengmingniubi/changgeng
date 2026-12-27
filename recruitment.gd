@@ -7,7 +7,7 @@ func objective(g: Node) -> String:
 		if not ready(g): return "出关准备\nI打开背包：穿戴护甲，持用武器\n准备好后找韩守义"
 		if not g.flags.get("training_active",false): return "与韩守义交谈，开始关外实战"
 		var count: int=int(g.flags.get("training_kills",0))
-		return "随韩守义实战 %d / 3\n%s" % [count,["第一只：左键攻击，鼠标定方向","第二只：橙色预警后向侧面走","第三只：等待冲撞结束再反击"][mini(count,2)]]
+		return "关外实战 %d / 3\n%s" % [count,["第一只：面向甲壳虫，左键攻击","第二只：看到蓄力条就向侧面走","第三只：等待冲撞结束再反击"][mini(count,2)]]
 	if g.step==9 and g.flags.get("recruit_flow",0)>=1:
 		if not g.flags.get("training_returned",false): return "三只已清理：随老韩向西返回长城"
 		if not g.flags.get("soldier_talk",false): return "前往食宿院，与石大川交谈"

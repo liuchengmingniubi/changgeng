@@ -8,7 +8,8 @@ func run() -> void:
 	var g=load("res://main.tscn").instantiate(); root.add_child(g)
 	await process_frame; g.set_process(false); close_dialog(g)
 	g.flags={}; g.inventory={"制作书·甲壳盔":3,"甲壳":5,"铁锭":5}; g.coins=100; g.time_minutes=600; g.scene_id="village"
-	g.npc_life.live.smith={"scene":"village","pos":Vector2(2100,1050),"status":"工作"}; g.player=Vector2(2100,1050)
+	g.scene_id=g.npc_life.work_scene("smith"); g.player=g.npc_life.work_post("smith")
+	g.npc_life.live.smith={"scene":g.scene_id,"pos":g.player,"status":"工作"}
 	var c=g.craft_ui; c.show_menu(g,"smith")
 	assert(c.put("制作书·甲壳盔",-1,true,3) and c.put("甲壳",0,false,5) and c.put("铁锭",1,false,5))
 	assert(c.craft("甲壳盔",2))
@@ -34,7 +35,9 @@ func run() -> void:
 	assert(not c.make_button.disabled); c.make_button.pressed.emit()
 	assert(g.inventory["甲壳盔"]==2 and c.book_count==1 and c.amounts[0]==1 and g.toast_panel.visible)
 	# Trade checks are authoritative, independent of the open quantity dialog.
-	g.npc_life.live.merchant={"scene":"village","pos":Vector2(1100,1020),"status":"工作"}; g.player=Vector2(1100,1020); g.coins=200; g.level=1; g.inventory={"沙麦":4}
+	g.scene_id=g.npc_life.work_scene("merchant"); g.player=g.npc_life.work_post("merchant")
+	g.npc_life.live.merchant={"scene":g.scene_id,"pos":g.player,"status":"工作"}
+	g.coins=200; g.level=1; g.inventory={"沙麦":4}
 	assert(g.commerce.transact(g,"merchant","初始种子",3) and g.coins==176 and g.inventory["初始种子"]==3)
 	assert(not g.commerce.transact(g,"merchant","制作书·甲壳盔",1))
 	g.level=3; assert(g.commerce.transact(g,"merchant","制作书·甲壳盔",2) and g.inventory["制作书·甲壳盔"]==2 and g.coins==148)
@@ -84,6 +87,24 @@ func run() -> void:
 	g.swing_weapon=g.CraftCatalog.WEAPONS["军用旧铁剑"].duplicate(); g.swing_weapon.crit=1; g.swing_power=18; g.combo=1
 	g.combat.hit_enemy(e,g); assert(g.combat.effects.size()==1 and g.combat.numbers[-1].critical and g.combat.numbers[-1].text.contains("暴击"))
 	g.combat.tick(0.2,g); assert(g.combat.effects.is_empty())
-	g.inventory={"回血药水":2}; g.flags.quickbar=["回血药水","","","","",""]; g.flags.quickbar_initialized=true; g.potion_cooldown=29.2; g.refresh_quickbar(); assert(g.quickbar_slots[0].cooldown_seconds==29.2)
-	print("PASS v20: batch one-use books, retained staging, failure atomicity, red shortages, quantities and totals, locks/full bag/off-duty trades, independent audio/settings persistence, menu layout, saved game result, white silhouette, critical sparks and potion countdown")
+	g.inventory = {"回血药水": 2}
+	g.flags.quickbar = ["回血药水", "", "", "", "", ""]
+	g.flags.quickbar_initialized = true
+	g.quickbar_index = 0
+	g.potion_cooldown = 29.2
+	g.refresh_quickbar()
+	g.update_hud()
+	assert(g.quickbar_slots[0].unavailable and g.quickbar_caption.text == "回血药水")
+	assert(not g.use_potion() and g.inventory["回血药水"] == 2)
+	assert(g.toast_label.text == "药水暂不可用")
+	assert(not g.item_description("回血药水").contains("冷却"))
+	g.potion_cooldown = 0.0
+	g.refresh_quickbar()
+	assert(not g.quickbar_slots[0].unavailable and g.use_potion())
+	assert(g.hp_meter.value == g.hp and g.energy_bar.value == g.energy)
+	assert(not g.side_objective.visible)
+	await process_frame
+	assert(g.quickbar_slots[0].global_position.x < g.quickbar_slots[5].global_position.x)
+	assert(g.quickbar_panel.get_global_rect().end.y <= 800.0, "Quickbar must fit the viewport")
+	print("PASS v20: crafting, inventory, trade, settings, saves, hit effects and compact HUD potion state")
 	g.queue_free(); await process_frame; quit()

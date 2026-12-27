@@ -1,4 +1,5 @@
 extends RefCounted
+const Portrait=preload("res://portrait_ui.gd")
 const DATA=preload("res://social_data.gd").PROFILES
 const IMPORTANT=["elder","smith","doctor","merchant","captain","scout","soldier","medic","innkeeper","leather"]
 const INITIAL={"elder":40.0,"smith":10.0,"doctor":12.0,"merchant":6.0,"farmer":9.0,"innkeeper":11.0,"leather":7.0,"captain":3.0,"scout":5.0,"soldier":2.0,"medic":4.0,"guard_day":1.0,"guard_night":0.0}
@@ -78,27 +79,36 @@ func show_menu(id: String,g: Node,after_context: bool=false) -> void:
 			g.flags["context_seen_"+id]=context; g.mark_dirty(); show_menu(id,g,true))
 		return
 	cancel_question(); g.inventory_ui.prepare(g,g.npc_life.PEOPLE[id].name+" · 交谈")
-	g.modal_body.add_child(g.label("亲密度 %.1f/100 · 每日聊天缓慢增长，重复交谈不重复奖励。" % float(g.hearts.get(id,0)),14))
-	var pane:=ScrollContainer.new(); pane.custom_minimum_size=Vector2(1080,350)
-	var body:=VBoxContainer.new(); pane.add_child(body); g.modal_body.add_child(pane)
-	body.add_child(small(g,"聊聊近况",func(): daily(id,g)))
-	body.add_child(small(g,"想问你几件事",func(): show_topics(id,g)))
+	var menu:=Portrait.conversation(g,id,"街 坊 闲 话")
+	var greeted: bool=int(g.flags.get("daily_"+id,-1))==g.farming.day
+	menu.add_child(g.label("今日已聊过，坐下再说几句吧。" if greeted else "每日首次闲聊，可增进亲密度。",16))
+	Portrait.choice(g,menu,"聊聊近况",func(): daily(id,g),true)
+	Portrait.choice(g,menu,"想问你几件事",func(): show_topics(id,g))
 	var fresh: bool=str(g.flags.get("context_seen_"+id,""))!=context_key(g)
-	body.add_child(small(g,"聊聊刚才的事"+(" · 新" if fresh else ""),func(): discuss(id,g)))
-	body.add_child(small(g,"问问藏在心里的事",func():
+	Portrait.choice(g,menu,"聊聊刚才的事"+(" · 新" if fresh else ""),func(): discuss(id,g))
+	Portrait.choice(g,menu,"问问藏在心里的事",func():
 		g.modal.hide()
-		if not g.story_events.offer(id,g): g.show_dialog([[g.npc_life.PEOPLE[id].name,"眼下还没有别的事要托付你。得空再来坐坐，有话慢慢说。"]])))
-	if quiz_due(id,g): body.add_child(small(g,"你有什么想问我的？",func(): show_quiz(id,g)))
-	if id in ["medic","doctor"]: body.add_child(small(g,"治疗 · 每10点生命5文",func(): g.life.treatment(g,id)))
+		if not g.story_events.offer(id,g): g.show_dialog([[g.npc_life.PEOPLE[id].name,"眼下还没有别的事要托付你。得空再来坐坐，有话慢慢说。"]]))
+	if quiz_due(id,g): Portrait.choice(g,menu,"你有什么想问我的？",func(): show_quiz(id,g))
+	if id in ["medic","doctor"]: Portrait.choice(g,menu,"治疗 · 每10点生命5文",func(): g.life.treatment(g,id))
 	if id in ["merchant","smith","leather","farmer","doctor"]:
-		body.add_child(small(g,"办正事",func(): g.modal.hide(); g.flags["skip_npc_menu"]=true; g.interact(id)))
-	g.modal_body.add_child(small(g,"关闭",func(): g.modal.hide()))
+		Portrait.choice(g,menu,"办正事",func(): g.modal.hide(); g.flags["skip_npc_menu"]=true; g.interact(id))
+	Portrait.choice(g,menu,"告辞",g.modal.hide)
+
 func daily(id: String,g: Node) -> void:
 	var day: int=g.farming.day; var first: bool=int(g.flags.get("daily_"+id,-1))!=day
 	var index: int=int(g.flags.get("daily_sequence_"+id,0))%15 if first else int(g.flags.get("daily_line_"+id,0))%15
 	var key:=context_key(g); var lines: Array=[]
 	if str(g.flags.get("context_seen_"+id,""))!=key: lines.append_array(context_lines(id,g))
-	lines.append([g.npc_life.PEOPLE[id].name,DATA[id].daily[index]])
+	var detail: String=DATA[id].daily[index]
+	if id in ["farmer","leather"] and g.npc_life.live.get(id,{}).get("status","")=="广场纳凉":
+		detail="老冯每晚来都带一把锥子。你看，这条板凳上坐过的人，鞋底都能多撑一年。" if id=="farmer" else "满仓非说这儿能听见水车响。你坐下试试。听见没有？那是他肚子响。"
+	if g.flags.get("shoe_step",0)>=9 and id in ["innkeeper","leather"]:
+		if g.flags.get("shoe_meal",false):
+			detail="老冯最近常来吃面。第一碗不放葱，第二碗他让给夜里赶路的人。" if id=="innkeeper" else "芸娘那面，我去吃了。她没收钱。你说我给她补双鞋成不成？"
+		else:
+			detail="老冯写封回信，跑我这儿借了三趟纸。这爷俩，连落笔都一个样。" if id=="innkeeper" else "回信写短些，揣怀里轻便。等他捎个口信回来，我就再写一封。"
+	lines.append([g.npc_life.PEOPLE[id].name,detail])
 	g.modal.hide()
 	g.show_dialog(lines,func():
 		g.flags["context_seen_"+id]=key
@@ -111,13 +121,14 @@ func daily(id: String,g: Node) -> void:
 		if quiz_due(id,g): show_quiz(id,g))
 func show_topics(id: String,g: Node) -> void:
 	g.inventory_ui.prepare(g,g.npc_life.PEOPLE[id].name+" · 想问的事")
-	var pane:=ScrollContainer.new(); pane.custom_minimum_size=Vector2(1080,400)
-	var body:=VBoxContainer.new(); pane.add_child(body); g.modal_body.add_child(pane)
-	for i in range(DATA[id].topics.size()):
-		var topic: Array=DATA[id].topics[i]
-		body.add_child(small(g,str(topic[0]),func():
-			g.modal.hide(); g.show_dialog([["陆承安",topic[0]],[g.npc_life.PEOPLE[id].name,topic[1]]])))
-	g.modal_body.add_child(small(g,"返回",func(): show_menu(id,g)))
+	var menu:=Portrait.conversation(g,id,"问 些 旧 事")
+	menu.add_child(g.label("想聊哪件事？",20))
+	for topic in DATA[id].topics:
+		var question: Array=topic
+		Portrait.choice(g,menu,str(question[0]),func():
+			g.modal.hide(); g.show_dialog([["陆承安",question[0]],[g.npc_life.PEOPLE[id].name,question[1]]]))
+	Portrait.choice(g,menu,"返回",func(): show_menu(id,g),true)
+
 func quiz_due(id: String,g: Node) -> bool:
 	var last: int=int(g.flags.get("quiz_day_"+id,-999))
 	return int(g.flags.get("chat_days_"+id,0))>=2 and g.farming.day-last>=3 and (g.farming.day+DATA.keys().find(id))%3==0
@@ -130,12 +141,16 @@ func show_quiz(id: String,g: Node) -> void:
 	for i in range(shift): order.append(order.pop_front())
 	pending={"npc":id,"token":token,"question":index,"day":g.farming.day}
 	g.inventory_ui.prepare(g,g.npc_life.PEOPLE[id].name+" · 问你一件事")
-	g.modal_body.add_child(g.label(q.question,16))
-	g.modal_body.add_child(g.label("答对亲密度 +%.1f；每人至少间隔三个游戏日再提问。答错不扣分。" % QUIZ_GAIN,14))
+	var menu:=Portrait.conversation(g,id,"有 事 相 问")
+	var question: Label=g.label(q.question,19)
+	question.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	menu.add_child(question)
+	menu.add_child(g.label("答对亲密度 +%.1f，答错不扣分。每人至少间隔三天。" % QUIZ_GAIN,15))
 	for i in order:
 		var answer: int=i
-		g.modal_body.add_child(small(g,str(q.answers[answer]),func(): answer_quiz(g,token,answer)))
-	g.modal_body.add_child(small(g,"以后再聊",func(): cancel_question(); g.modal.hide()))
+		Portrait.choice(g,menu,str(q.answers[answer]),func(): answer_quiz(g,token,answer))
+	Portrait.choice(g,menu,"以后再聊",func(): cancel_question(); g.modal.hide())
+
 func answer_quiz(g: Node,token: int,answer: int) -> bool:
 	if pending.is_empty() or int(pending.get("token",-1))!=token: return false
 	var id: String=str(pending.npc); var index: int=int(pending.question)

@@ -52,6 +52,12 @@ func run() -> void:
 	g.frontier.begin_training(g)
 	await create_timer(.65).timeout
 	close_dialog(g)
+	assert(g.scene_id == "desert_road" and g.combat.enemies.size() == 3)
+	for enemy in g.combat.enemies:
+		assert(not g.combat.present(enemy, g.scene_id))
+	g.interact("road_to_field")
+	await create_timer(.75).timeout
+	close_dialog(g)
 	assert(g.scene_id=="field" and g.combat.enemies.size()==3)
 	g.swing_power=999
 	for enemy in g.combat.enemies:
@@ -63,5 +69,55 @@ func run() -> void:
 	g.load_game()
 	assert(g.flags.training_done and g.step==9)
 	assert(g.camera_offset.x>=0)
-	print("PASS: three maps, reachable NPC/doors/herbs, outdoor follow, fixed rooms, three-kill training and save")
+	var habitats := {"沙蝎": 0, "蝙蝠": 0, "岩背蜥": 0, "荒漠狼": 0}
+	for enemy in g.combat.enemies:
+		if habitats.has(enemy.kind):
+			habitats[enemy.kind] += 1
+			var habitat: String = g.combat.habitat(enemy.kind)
+			g.scene_id = habitat
+			g.setup_scene()
+			var start := Vector2(240, 960) if habitat == "field" else Vector2(240, 1080)
+			assert(not g.blocked(enemy.home) and reachable(g, start, enemy.home), "Monster spawn must be reachable")
+	for kind in habitats:
+		assert(habitats[kind] == 2, "Missing field population: " + kind)
+	assert(reachable(g, Vector2(240, 1080), g.frontier.CAVE_APPROACH))
+	g.scene_id = "field"
+	g.setup_scene()
+	var new_enemy: Dictionary = g.combat.enemies.filter(func(e: Dictionary): return e.kind == "沙蝎")[0]
+	var enemy_id: int = new_enemy.id
+	g.swing_power = 999
+	g.combat.hit_enemy(new_enemy, g)
+	assert(new_enemy.hp <= 0 and g.combat.loot.back().materials.has("蝎壳"))
+	assert(g.flags.training_kills == 3 and g.flags.beetle_kills == 3)
+	g.save_game()
+	g.load_game()
+	assert(g.combat.enemies.filter(func(e: Dictionary): return e.id == enemy_id)[0].hp == 0)
+	assert(g.combat.loot.any(func(drop: Dictionary): return drop.materials.has("蝎壳")))
+	var old_save: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(g.SAVE))
+	old_save.map_revision = 4
+	old_save.player = [900, 120]
+	old_save.combat.loot[0].pos = [900, 120]
+	var output := FileAccess.open(g.SAVE, FileAccess.WRITE)
+	output.store_string(JSON.stringify(old_save))
+	output.close()
+	g.load_game()
+	assert(g.player == g.frontier.FIELD_ARRIVAL and not g.blocked(g.player))
+	assert(not g.blocked(g.combat.loot[0].pos), "Old loot must stay reachable after the cliffs move")
+	assert(g.combat.enemies.filter(func(e: Dictionary): return e.id == enemy_id)[0].hp == 0)
+	old_save.map_revision = 6
+	old_save.scene = "desert_road"
+	old_save.player = [3265, 800]
+	output = FileAccess.open(g.SAVE, FileAccess.WRITE)
+	output.store_string(JSON.stringify(old_save))
+	output.close()
+	g.load_game()
+	assert(g.scene_id == "desert_road" and not g.blocked(g.player))
+	assert(g.player.x > 2300 and g.player.x < g.frontier.ROAD_EAST.x)
+	g.scene_id = "desert_deep"
+	g.flags["patrol_active"] = true
+	g.npc_life.live.scout.scene = "desert_deep"
+	g.setup_scene()
+	assert(g.npc_life.live.scout.scene == "wall")
+	assert(not g.actors.any(func(a: Dictionary): return a.id == "scout"))
+	print("PASS: frontier routes, three-kill training, four habitats, cave approach, loot and map migration")
 	quit()

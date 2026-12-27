@@ -1,14 +1,14 @@
 extends RefCounted
 const SIDE_NAMES := {"roof":"屋檐之下","scout":"一条退路","ledger":"多出的一文"}
 const SIDE_GOALS := {"roof":["向郭成询问田伯旧军扣的来历","回去与田敬修谈谈爷爷"],"scout":["到关外枯树处记下回程路标","向孙怀济问问老韩的备用药包","返回与韩守义交谈"],"ledger":["将多出的一文交给杜芸娘核对","返回康裕处说明账目"]}
-const SEARCH_GOALS := ["找裴肃领取第一次正式搜寻任务","随韩守义出关，检查旧水壶与遗物","回营向裴肃汇报两处发现","将线轴交冯厚辨认，核实记录","准备一份食物与一瓶药水，再找裴肃","到关外东侧山洞入口探查","返回营地，向裴肃汇报洞口发现","搜寻前段完成；狼人战与深入山洞待后续章节"]
+const SEARCH_GOALS := ["找裴肃领取第一次正式搜寻任务","沿旧巡逻线检查旧水壶与遗物","回营向裴肃汇报两处发现","将线轴交冯厚辨认，核实记录","准备一份食物与一瓶药水，再找裴肃","到关外东侧山洞入口探查","返回营地，向裴肃汇报洞口发现","搜寻前段完成，可在任务簿查看《最后一双鞋》"]
 func record(g: Node,text: String) -> void:
 	var journal: Array=g.flags.get("journal",[])
 	journal.append("第%d天 %02d:%02d · %s" % [g.farming.day,int(g.time_minutes)/60,int(g.time_minutes)%60,text])
 	g.flags["journal"]=journal
 func goal(g: Node) -> String:
 	var key: String=str(g.flags.get("active_side",""))
-	return "隐藏剧情 · "+SIDE_NAMES[key]+"\n"+SIDE_GOALS[key][clampi(int(g.flags.get("side_stage",0)),0,SIDE_GOALS[key].size()-1)] if SIDE_NAMES.has(key) else "暂无支线 · 同时只能接取一条"
+	return "隐藏剧情 · "+SIDE_NAMES[key]+"\n"+SIDE_GOALS[key][clampi(int(g.flags.get("side_stage",0)),0,SIDE_GOALS[key].size()-1)] if SIDE_NAMES.has(key) else "暂无支线"
 func activate(g: Node,key: String) -> void:
 	if not SIDE_NAMES.has(key): g.toast("这段人物支线尚未开放"); return
 	if str(g.flags.get("active_side",""))!="": g.toast("先完成当前支线，再接取新的支线"); return
@@ -68,14 +68,52 @@ func offer(id: String,g: Node) -> bool:
 func routine_menu(id: String,g: Node) -> void:
 	g.relationships.show_menu(id,g)
 func setup(g: Node) -> void:
-	if g.scene_id=="field":
-		g.actors.append({"id":"route_mark","name":"枯树下的回程路标","pos":Vector2(700,490)})
-		if g.step>=11 and int(g.flags.get("search_stage",0))>=1:
-			for entry in [["search_flask","刻名水壶与旧线轴",Vector2(1130,820)],["search_remains","秦二郎的遗物与遗骨",Vector2(1950,1120)]]:
-				g.actors.append({"id":entry[0],"name":entry[1],"pos":entry[2]})
-		if int(g.flags.get("search_stage",0))>=5: g.actors.append({"id":"cave_entry","name":"山洞入口 · 首次探查","pos":Vector2(2350,700)})
+	if g.scene_id == "field":
+		g.actors.append({"id":"route_mark","name":"枯树下的回程路标","pos":Vector2(550, 850)})
+		if g.step >= 11 and int(g.flags.get("search_stage", 0)) >= 1:
+			g.actors.append({"id":"search_flask","name":"刻名水壶与旧线轴","pos":g.frontier.SEARCH_FLASK})
+	if g.scene_id == "desert_deep":
+		if g.step >= 11 and int(g.flags.get("search_stage", 0)) >= 1:
+			g.actors.append({"id":"search_remains","name":"秦二郎的遗物与遗骨","pos":g.frontier.SEARCH_REMAINS})
+		g.actors.append({"id":"cave_entry","name":"山洞入口","pos":g.frontier.CAVE_APPROACH})
+const Shoes=preload("res://last_shoes.gd")
+func wolf_victory(g: Node) -> void:
+	if g.scene_id=="desert_deep" and g.player.distance_to(g.frontier.CAVE_APPROACH)<68:
+		Shoes.advance(g,5,"击退狼将。在铁链下找到一只右鞋，夹层里缝着纸。")
+
 func interact(id: String,g: Node) -> bool:
+	if Shoes.talk(g,id): return true
 	var stage: int=int(g.flags.get("search_stage",0))
+	if g.scene_id == "road_station" and id == "station_ledger":
+		g.show_dialog([["未送出的驿报","商队没照约定沿官道走。入夜后，有人回来借了一卷麻绳，说要从北边的旧矿道找人。矿口木架下留三道短痕，免得后到的人走岔。"],["陆承安","灯芯还没烧完，驿报也没送出去。到了沙漠深处，留意北侧岩壁下的旧矿洞。"]],func():
+			if not g.flags.get("station_ledger_read", false):
+				g.flags["station_ledger_read"] = true
+				record(g, "废弃驿站：商队离开官道。留意沙漠深处北侧的旧矿洞，找木架下的三道短痕。")
+				g.mark_dirty())
+		return true
+	if g.scene_id == "road_station" and id == "station_mark":
+		g.show_dialog([["陆承安","柜脚上有三道短刻痕。前两道齐平，最后一道偏低。要是在外面见到同样的记号，就知道该认哪条路了。"]])
+		return true
+	if id == "scout" and g.scene_id == "wall" and g.step >= 9 and g.flags.get("station_ledger_read", false) and not g.flags.get("station_reported", false):
+		var checked: bool = g.flags.get("station_mine_checked", false)
+		var report := "我在旧矿口找到了驿卒的刻痕。有人把麻绳放了下去。" if checked else "废驿站的残页说，有人借了麻绳，要去北边的旧矿洞找人。"
+		var reply := "那人给后来者留了退路。先把矿口的位置记好，等查清下面的情况再去。" if checked else "三道短痕是旧驿卒留的回程记号。沿官道向东，进了深处再看北边的岩壁。认出记号就行，别独自下矿。"
+		g.show_dialog([["陆承安",report],["韩守义",reply]],func():
+			if not g.flags.get("station_reported", false):
+				g.flags["station_reported"] = true
+				record(g, "与韩守义核对废驿站残页：三道短痕是旧驿卒留下的回程标记")
+				g.mark_dirty())
+		return true
+	if g.scene_id == "desert_deep" and id == "field_mine" and g.flags.get("station_ledger_read", false):
+		if g.flags.get("station_mine_checked", false):
+			g.show_dialog([["旧矿洞","木架下的刻痕和放进矿道的麻绳都已记下。矿道还没探明，暂不下去。"]])
+		else:
+			g.show_dialog([["旧矿洞","木架上拴着一股新麻绳，绳头垂进矿道。木架下是三道短刻痕，最后一道偏低。"],["陆承安","和废驿站留下的记号一样。借绳的人确实来过，还给后来的人留了路。先记下位置，别急着下去。"]],func():
+				g.flags["station_mine_checked"] = true
+				record(g, "查实废弃驿站的线索：在旧矿洞找到回程刻痕和新麻绳。")
+				g.toast("见闻已记录 · 废弃驿站")
+				g.mark_dirty())
+		return true
 	if id=="route_mark":
 		if g.flags.get("active_side","")=="scout":
 			g.show_dialog([["陆承安","枯树倒枝指向关门，石头背面能避风。这条退路，我记下了。"]],func(): g.flags["side_stage"]=1; record(g,"记下关外枯树路标"); g.mark_dirty())
@@ -89,8 +127,8 @@ func interact(id: String,g: Node) -> bool:
 		if id=="search_flask": g.flags["roster_冯小川"]="发现遗物，生死未定"
 		if id=="search_remains":
 			g.flags["roster_秦二郎"]="确认遇难"
-			g.show_dialog([["韩守义","姓名、旧伤和随身牌都对得上。秦二郎……这回总算有了确实的下落。"],["陆承安","登记的时候，别只写一个人数。把名字写全。"]])
-		else: g.show_dialog([["韩守义","线轴是制革用的，壶上刻着小川。东西在这里，不等于人死在这里。带回去问冯厚。"]])
+			g.show_dialog([["陆承安","随身牌和登记的旧伤对得上。秦二郎……回去把你的名字写全。"]])
+		else: g.show_dialog([["陆承安","线轴是制革用的，壶上刻着小川。东西留在这里，人却未必。得带回去问冯厚。"]])
 		record(g,"发现："+("秦二郎遗骨与遗物，确认遇难" if id=="search_remains" else "冯小川的刻名水壶和线轴，生死未定"))
 		if g.flags.get("search_flask",false) and g.flags.get("search_remains",false): g.flags["search_stage"]=2; g.flags["escort_return"]=true
 		g.update_hud()
@@ -98,7 +136,7 @@ func interact(id: String,g: Node) -> bool:
 		return true
 	if id=="captain" and g.step>=11:
 		if stage==0:
-			g.show_dialog([["裴肃","先查旧巡逻线。遗物、活人留下的标记，都要分别登记。韩守义带你去。"],["韩守义","这趟不比谁杀得多。找到东西先认位置，再动手。"]],func(): g.flags["search_stage"]=1; g.flags["patrol_active"]=true; record(g,"开始1.2：正式巡防，核实失踪线索"); g.setup_scene(); g.mark_dirty())
+			g.show_dialog([["裴肃","先查旧巡逻线。遗物、活人留下的标记，都要分别登记。"],["韩守义","我在关里等你。找到东西先认位置，沿着旧路回来报。"]],func(): g.flags["search_stage"]=1; g.flags["patrol_active"]=true; record(g,"开始1.2：正式巡防，核实失踪线索"); g.setup_scene(); g.mark_dirty())
 		elif stage==2:
 			g.show_dialog([["裴肃","秦二郎列为遇难。冯小川暂记发现遗物，不填死亡。"],["陆承安","既然还不能确定，旧记录为什么写了失踪无望？"],["裴肃","那是前任的判断，不是证据。去找冯厚，再核一遍。"]],func(): g.flags["search_stage"]=3; g.flags["patrol_active"]=false; g.flags["escort_return"]=false; record(g,"回营汇报：区分确认遇难与尚无线索"); g.relationships.reward_once("patrol_report",{"scout":3.0,"captain":3.0},g); g.mark_dirty())
 		elif stage==4:
@@ -111,8 +149,15 @@ func interact(id: String,g: Node) -> bool:
 	if id=="leather" and stage==3:
 		g.show_dialog([["冯厚","这是他的线轴。壶口这结，却不是他以前绑的。"],["陆承安","结上还有新布。有人用过它？"],["冯厚","我不敢说就是他。我只求你们，别替他把最后一页填了。"]],func(): g.flags["search_stage"]=4; record(g,"冯厚认出儿子的线轴；新布结提示近期有人活动"); g.mark_dirty())
 		return true
-	if id=="cave_entry":
-		g.show_dialog([["洞口","岩壁上有被反复摩擦的铁链痕，缝隙里夹着新布。里面传来不止一种脚步声。"],["韩守义","先撤。能听见动静，至少比只有遗物好。别把这点希望断在莽撞上。"]],func(): g.flags["search_stage"]=6; g.flags["escort_return"]=true; record(g,"首次探洞：入口发现囚禁痕迹，依令撤回"); g.mark_dirty())
+	if id=="cave_entry" and g.scene_id == "desert_deep":
+		if g.step < 11 or stage < 5:
+			g.show_dialog([["山洞入口","洞里有动静，地上还有拖拽的痕迹。先回关找裴肃，备好补给再来探查。"]])
+			return true
+		if stage > 5:
+			var reminder := "洞口的发现已经记下。该回关向裴肃汇报了。" if stage == 6 else "铁栅边有五枚铜扣。翻翻任务簿，查一查冯家的线索。"
+			g.show_dialog([["陆承安",reminder]])
+			return true
+		g.show_dialog([["洞口","岩壁上有被反复摩擦的铁链痕，缝隙里夹着新布。里面传来不止一种脚步声。"],["陆承安","按裴肃说的，到洞口就回。得让关里知道这儿还有动静。"]],func(): g.flags["search_stage"]=6; g.flags["escort_return"]=true; record(g,"首次探洞：入口发现囚禁痕迹，依令撤回"); g.mark_dirty())
 		return true
 	return false
 func has_food(g: Node) -> bool:
@@ -120,29 +165,19 @@ func has_food(g: Node) -> bool:
 		if int(g.inventory.get(item,0))>0: return true
 	return false
 func show_journal(g: Node) -> void:
-	g.clear_modal("任务与见闻 · K")
-	var scroll:=ScrollContainer.new()
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size=Vector2(630,440)
-	var body:=VBoxContainer.new()
-	scroll.add_child(body)
-	g.modal_body.add_child(scroll)
-	body.add_child(g.label("当前主线："+(g.OBJECTIVES[g.step] if g.step<11 else SEARCH_GOALS[mini(7,int(g.flags.get("search_stage",0)))]),16))
-	body.add_child(g.label(goal(g),16))
-	for i in range(mini(g.step,11)): body.add_child(g.label("已完成 · "+str(g.OBJECTIVES[i]),14))
-	for entry in g.flags.get("journal",[]): body.add_child(g.label(str(entry),14))
-	body.add_child(g.label("失踪名单",20))
-	for name in g.npc_life.LOST: body.add_child(g.label(name+"："+str(g.flags.get("roster_"+name,"仍在搜寻")),14))
-	for child in body.get_children():
-		if child is Label: child.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; child.custom_minimum_size.x=600
-	g.modal_body.add_child(g.button("关闭",func(): g.modal.hide()))
+	const Book=preload("res://travel_book.gd")
+	Book.open(g,Book.TASKS)
+
 func draw(g: Node2D) -> void:
 	for a in g.actors:
 		if str(a.id).begins_with("search_"):
 			g.draw_circle(a.pos,11,Color("ac9266"))
 			g.draw_arc(a.pos,18,0,TAU,20,Color("d4c196"),2)
 		if a.id=="route_mark":
-			g.draw_line(a.pos+Vector2(-25,10),a.pos+Vector2(20,-30),Color("796147"),6)
-		if a.id=="cave_entry":
+			if g.world_layout.frontier_art.setup():
+				g.world_layout.frontier_art.route_mark(g, a.pos)
+			else:
+				g.draw_line(a.pos+Vector2(-25,10),a.pos+Vector2(20,-30),Color("796147"),6)
+		if a.id=="cave_entry" and not g.world_layout.frontier_art.setup():
 			g.draw_circle(a.pos+Vector2(0,-30),75,Color("817661"))
 			g.draw_circle(a.pos+Vector2(0,-20),53,Color("263731"))

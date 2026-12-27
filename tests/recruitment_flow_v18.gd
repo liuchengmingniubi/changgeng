@@ -16,6 +16,8 @@ func run() -> void:
 	g.modal.hide(); assert(g.equipment.wear("破旧铁甲",g)); g.wield("军用旧铁剑")
 	assert(g.recruitment.ready(g))
 	g.interact("scout"); close_dialog(g); await create_timer(.65).timeout; close_dialog(g)
+	assert(g.scene_id == "desert_road")
+	g.interact("road_to_field"); await create_timer(.75).timeout; close_dialog(g)
 	assert(g.scene_id=="field" and g.combat.enemies.size()==3)
 	for e in g.combat.enemies: assert(e.kind=="甲壳虫" and e.hp==55 and e.max_hp==55)
 	var positions: Array=[]
@@ -36,6 +38,7 @@ func run() -> void:
 	assert(g.flags.training_done and g.flags.training_kills==3)
 	g.save_game(); g.load_game(); close_dialog(g)
 	assert(g.step==9 and g.flags.escort_return,"saving during final dialogue cannot strand the quest")
+	g.interact("field_to_road"); await create_timer(.75).timeout; close_dialog(g)
 	g.interact("return_gate"); await create_timer(.65).timeout; close_dialog(g)
 	assert(g.flags.training_returned and g.scene_id=="wall")
 	g.scene_id="barracks"; g.setup_scene()

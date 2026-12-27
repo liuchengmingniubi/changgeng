@@ -2,12 +2,15 @@ extends RefCounted
 var plots: Array=[]
 var day:=1
 var water:=0
+const PLOT_SIZE := Vector2(65,54)
+const PLOT_COLUMNS := [-49.0,20.0,89.0,158.0,227.0]
+const PLOT_ROWS := [349.0,413.0,477.0]
 const CROPS: Dictionary={"初始种子":{"name":"沙麦","days":3,"harvest":"沙麦","yield":2},"稀有种子":{"name":"沙金麦","days":6,"harvest":"沙金麦","yield":2},"药草种子":{"name":"药草","days":6,"harvest":"基础草药","yield":3}}
 func initialize() -> void:
 	if not plots.is_empty(): return
-	for row in range(3):
-		for col in range(4):
-			plots.append({"tilled":false,"seed":"","growth":0,"watered":false,"pos":Vector2(200+col*84,430+row*84)*1.5})
+	for y: float in PLOT_ROWS:
+		for x: float in PLOT_COLUMNS:
+			plots.append({"tilled":false,"seed":"","growth":0,"watered":false,"pos":Vector2(x,y)*1.5})
 func work(index: int,game: Node) -> void:
 	if game.energy<=0: game.toast("精力耗尽，吃些东西再耕作"); return
 	if index<0 or index>=plots.size(): return
@@ -41,7 +44,7 @@ func work(index: int,game: Node) -> void:
 	elif p.watered:
 		game.toast("今天已浇水，睡到次日后生长；进度 %d/%d天" % [p.growth,CROPS[p.seed].days])
 	else:
-		if water<=0: game.toast("没有灌溉用水，到村井按F免费补充"); return
+		if water<=0: game.toast("没有灌溉用水，到家门口的井按F补充"); return
 		water-=1
 		p.watered=true
 		game.toast("已浇水，睡到次日生长一天（余水 %d）" % water)
@@ -71,47 +74,46 @@ func snapshot() -> Dictionary:
 	for p in plots: result.plots.append({"tilled":p.tilled,"seed":p.seed,"growth":p.growth,"watered":p.watered,"fertilized":p.get("fertilized",false),"fertilizer_pending":p.get("fertilizer_pending",false)})
 	return result
 func restore(data: Dictionary) -> void:
+	plots.clear()
 	initialize()
 	day=maxi(1,int(data.get("day",1)))
 	water=clampi(int(data.get("water",0)),0,12)
 	var saved: Array=data.get("plots",[])
+	var old_layout := saved.size() <= 12
 	for i in range(mini(saved.size(),plots.size())):
 		var item: Dictionary=saved[i]
-		plots[i].tilled=bool(item.get("tilled",false))
+		# The old four columns keep their order around each new middle plot.
+		var index := i
+		if old_layout:
+			var column := i % 4
+			index = (i / 4) * PLOT_COLUMNS.size() + column + int(column >= 2)
+		var plot: Dictionary = plots[index]
+		plot.tilled=bool(item.get("tilled",false))
 		var seed: String=str(item.get("seed",""))
-		plots[i].seed=seed if CROPS.has(seed) else ""
-		plots[i].growth=maxi(0,int(item.get("growth",0)))
-		plots[i].watered=bool(item.get("watered",false))
-		plots[i]["fertilized"]=bool(item.get("fertilized",false))
-		plots[i]["fertilizer_pending"]=false
+		plot.seed=seed if CROPS.has(seed) else ""
+		plot.growth=maxi(0,int(item.get("growth",0)))
+		plot.watered=bool(item.get("watered",false))
+		plot["fertilized"]=bool(item.get("fertilized",false))
+		plot["fertilizer_pending"]=false
 		if CROPS.has(seed) and bool(item.get("fertilizer_pending",false)):
-			var left:=maxi(0,int(CROPS[seed].days)-int(plots[i].growth))
-			plots[i].growth=int(CROPS[seed].days)-int(ceil(left/2.0))
+			var left:=maxi(0,int(CROPS[seed].days)-int(plot.growth))
+			plot.growth=int(CROPS[seed].days)-int(ceil(left/2.0))
 func draw_world(canvas: Node,game: Node) -> void:
 	canvas.draw_set_transform(Vector2.ZERO,0,Vector2.ONE*1.5)
 	for p in plots:
 		var pos: Vector2=p.pos/1.5
 		var soil:=Color("99744f") if p.tilled else Color("c2a36f")
 		if p.watered: soil=Color("6d5c43")
-		canvas.draw_rect(Rect2(pos-Vector2(28,23),Vector2(56,46)),soil)
-		canvas.draw_rect(Rect2(pos-Vector2(28,23),Vector2(56,46)),Color("947647"),false,2)
+		var bed := Rect2(pos-PLOT_SIZE*0.5,PLOT_SIZE)
+		if not game.world_layout.left_art.plot_soil(canvas,bed,p.tilled,p.watered):
+			canvas.draw_rect(bed,soil)
 		if p.get("fertilized",false):
-			canvas.draw_rect(Rect2(pos-Vector2(31,26),Vector2(62,52)),Color("e1bc54"),false,3)
-			preload("res://item_art.gd").draw(canvas,"肥料",Rect2(pos+Vector2(13,-36),Vector2(18,18)))
-		if p.watered: canvas.draw_circle(pos+Vector2(-22,-17),3,Color("78bbd1"))
-		if p.tilled:
-			for y in range(3): canvas.draw_line(pos+Vector2(-22,-14+y*13),pos+Vector2(22,-14+y*13),soil.darkened(0.18),2)
-		if str(p.seed)=="": continue
-		var mature:=int(p.growth)>=int(CROPS[p.seed].days)
-		for i in range(3):
-			var root:=pos+Vector2((i-1)*13,10)
-			var h:=12.0+float(p.growth)*7
-			var color:=Color("d8bd6e") if mature and p.seed=="初始种子" else Color("61905a")
-			canvas.draw_line(root,root+Vector2(sin(game.elapsed+i)*1.2,-h),color,3)
-			canvas.draw_line(root+Vector2(0,-h*.5),root+Vector2(-7,-h*.7),color.lightened(0.1),3)
-			canvas.draw_line(root+Vector2(0,-h*.65),root+Vector2(8,-h*.8),color.lightened(0.1),3)
-			if mature: canvas.draw_circle(root+Vector2(0,-h),4,color.lightened(0.2))
-		if mature: canvas.draw_circle(pos+Vector2(20,-28),3,Color("f8df93"))
+			canvas.draw_rect(bed,Color("e1bc54"),false,2)
+		if p.watered:
+			canvas.draw_circle(pos+Vector2(-12,-8),2,Color("78bbd1"))
+		if str(p.seed)!="":
+			var days: int = CROPS[p.seed].days
+			game.world_layout.left_art.crop(canvas,pos,int(p.growth),days,str(p.seed))
 
 	canvas.draw_set_transform(Vector2.ZERO)
 	if game.scene_id=="village":

@@ -8,11 +8,11 @@ func run() -> void:
 	await process_frame
 	finish(g)
 	g.scene_id="village"
-	g.player=Vector2(356,370)*g.world_layout.SCALE
+	g.player=g.world_layout.HOME_RETURN
 	g.setup_scene()
 	assert(g.HOUSE_DATA.size()==19)
-	assert(g.farming.plots.size()==12)
-	var start:=Vector2i(27,28)
+	assert(g.farming.plots.size()==15)
+	var start:=Vector2i((g.player/20.0).round())
 	var todo=[start]
 	var seen={start:true}
 	var index:=0
@@ -66,6 +66,15 @@ func run() -> void:
 	assert(g.farming.day==saved_day)
 	assert(g.farming.plots[0].seed=="药草种子" and g.farming.plots[0].watered)
 	assert(g.inventory["沙麦"]==2)
+	var legacy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(g.SAVE))
+	legacy.map_revision = 7
+	legacy.player = [534,555]
+	var save := FileAccess.open(g.SAVE,FileAccess.WRITE)
+	save.store_string(JSON.stringify(legacy))
+	save.close()
+	g.load_game()
+	assert(g.player==g.world_layout.HOME_RETURN,"An old save at the house entrance must load at the relocated entrance")
+	assert(g.farming.plots[0].seed=="药草种子" and g.farming.plots[0].watered,"Moving the garden must preserve the planted crops")
 	print("PASS: 19 houses and all NPC/door/field paths, camera, hoe, planting, watering, days, harvest once, farming save/load")
 	for child in root.get_children(): child.queue_free()
 	await process_frame

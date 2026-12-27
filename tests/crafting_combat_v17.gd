@@ -13,9 +13,9 @@ func run() -> void:
 	g.grant_enlistment_gear(); g.grant_enlistment_gear()
 	assert(g.inventory["破旧铁甲"]==1 and g.inventory["军用旧铁剑"]==1)
 	assert(g.equipment.wear("破旧铁甲",g) and g.defense==5)
-	g.scene_id="village"; g.time_minutes=600
-	g.npc_life.live.smith={"scene":"village","pos":Vector2(2100,1050),"status":"工作"}
-	g.player=Vector2(2100,1050); g.coins=100
+	g.time_minutes=600; g.coins=100
+	g.scene_id=g.npc_life.work_scene("smith"); g.player=g.npc_life.work_post("smith")
+	g.npc_life.live.smith={"scene":g.scene_id,"pos":g.player,"status":"工作"}
 	g.inventory={"制作书·甲壳盔":2,"甲壳":3,"铁锭":3}
 	var c=g.craft_ui
 	c.show_menu(g,"smith"); c.prefill("甲壳盔")
@@ -41,11 +41,11 @@ func run() -> void:
 	assert(not c.craft("甲壳盔"))
 	g.npc_life.live.smith.status="工作"
 	g.level=1; c.show_bookshop(g)
-	g.inventory={"军用旧铁剑":1,"铁钩镰":1,"军用铁锤":1}; g.quickbar.fill(""); g.flags={"held_weapon":"军用旧铁剑"}; g.modal.hide()
+	g.inventory={"军用旧铁剑":1,"军用铁枪":1,"军用铁锤":1}; g.quickbar.fill(""); g.flags={"held_weapon":"军用旧铁剑"}; g.modal.hide()
 	g.scene_id="field"; g.flags.field_tutorial=true; g.obstacles.clear(); g.player=Vector2(1000,600)
 	g.combat.reset_enemies(); g.combat.loot.clear()
-	for weapon in ["军用旧铁剑","铁钩镰","军用铁锤"]:
-		g.flags.held_weapon=weapon; g.attack_time=0; g.attack_recovery=0; g.start_attack()
+	for weapon in ["军用旧铁剑","军用铁枪","军用铁锤"]:
+		g.wield(weapon); g.attack_time=0; g.attack_recovery=0; g.start_attack()
 		assert(g.attack_duration==float(g.CraftCatalog.WEAPONS[weapon].duration))
 		g.attack_time=0.1; g.start_attack(); assert(g.attack_buffer>0,"late input buffered")
 		var last: float=g.swing_angle(0)
@@ -53,20 +53,63 @@ func run() -> void:
 			var angle: float=g.swing_angle(float(i)/240)
 			assert(absf(angle-last)<0.06,"continuous high rate interpolation")
 			last=angle
+	g.inventory["回血药水"]=1
+	g.assign_quickbar(g.quickbar_index,"回血药水")
+	g.attack_time=0; g.attack_recovery=0
+	g.start_attack()
+	assert(g.attack_time==0 and g.attack_buffer==0, "Held potion must not use the last equipped weapon")
+	g.inventory["镐子"]=1
+	g.assign_quickbar(g.quickbar_index,"镐子")
+	g.start_attack()
+	assert(g.attack_time>0 and g.swing_item=="镐子" and g.swing_weapon.tool_only and g.swing_power==0)
 	g.swing_weapon=g.CraftCatalog.WEAPONS["军用旧铁剑"].duplicate(); g.swing_weapon.crit=0
 	g.swing_power=18; g.combo=1; g.attack_duration=0.5; g.attack_time=0.25; g.facing=Vector2.RIGHT
 	var e: Dictionary=g.combat.enemies[0]; e.pos=g.player+Vector2(60,0); e.home=e.pos; e.hp=55; e.state="recover"; e.timer=100
 	g.combat.begin_swing(); g.combat.tick(0,g); assert(e.hp==37)
 	g.combat.tick(0,g); assert(e.hp==37,"one hit per swing")
 	g.swing_weapon.crit=1; g.combat.begin_swing(); g.combat.tick(0,g); assert(e.hp==10,"150 percent crit")
-	for weapon in ["铁钩镰","军用铁锤"]:
-		g.swing_weapon=g.CraftCatalog.WEAPONS[weapon].duplicate(); g.swing_weapon.crit=0
-		g.attack_duration=float(g.swing_weapon.duration); g.attack_time=g.attack_duration*0.5
-		for j in range(2):
-			g.combat.enemies[j].hp=100; g.combat.enemies[j].pos=g.player+Vector2(60,j*10); g.combat.enemies[j].state="recover"; g.combat.enemies[j].timer=100
-		g.combat.begin_swing(); g.combat.tick(0,g)
-		assert(g.combat.enemies[0].hp<100)
-		assert((g.combat.enemies[1].hp<100)==(weapon=="铁钩镰"),"scythe multi-target and hammer single-target")
+	g.combat.enemies[2].kind = "甲壳虫" # Keep all four weapon test targets in the current map.
+	var offsets := [Vector2(60, 10), Vector2(52, 0), Vector2(120, 6), Vector2(45, 34)]
+	for weapon in ["军用旧铁剑", "军用铁枪", "军用铁锤"]:
+		g.swing_weapon = g.CraftCatalog.WEAPONS[weapon].duplicate()
+		g.swing_weapon.crit = 0
+		g.swing_power = int(g.swing_weapon.attack)
+		g.attack_duration = float(g.swing_weapon.duration)
+		g.attack_previous_progress = -1.0
+		g.attack_time = g.attack_duration * 0.5
+		for j in range(offsets.size()):
+			var target: Dictionary = g.combat.enemies[j]
+			target.hp = 100
+			target.pos = g.player + offsets[j]
+			target.home = target.pos
+			target.state = "recover"
+			target.timer = 100
+			target.velocity = Vector2.ZERO
+		g.combat.begin_swing()
+		g.combat.tick(0, g)
+		if weapon == "军用铁锤":
+			assert(g.combat.enemies.all(func(target): return target.hp == 100), "Hammer windup must not damage")
+			g.attack_previous_progress = 0.5
+			g.attack_time = g.attack_duration * 0.28
+			g.combat.tick(0, g)
+			assert(g.combat.enemies[0].hp == 100 and g.combat.enemies[1].hp == 100 - g.swing_power, "Hammer only hits the closest target to the impact")
+			g.combat.tick(0, g)
+			assert(g.combat.enemies[1].hp == 100 - g.swing_power, "Hammer impact only resolves once")
+		else:
+			assert(g.combat.enemies[0].hp < 100 and g.combat.enemies[1].hp < 100)
+		var spear: bool = weapon == "军用铁枪"
+		assert((g.combat.enemies[2].hp < 100) == spear, "Spear reaches the far target in its lane")
+		assert((g.combat.enemies[3].hp < 100) == (weapon == "军用旧铁剑"), "Only the sword sector reaches the side target")
+	var motion = preload("res://weapon_motion.gd")
+	var spear_data: Dictionary = g.CraftCatalog.WEAPONS["军用铁枪"]
+	for forward in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		assert(motion.contains(Vector2.ZERO, forward, spear_data, forward * 128))
+		assert(not motion.contains(Vector2.ZERO, forward, spear_data, forward * 129))
+		assert(not motion.contains(Vector2.ZERO, forward, spear_data, -forward * 15))
+		assert(not motion.contains(Vector2.ZERO, forward, spear_data, forward * 100 + forward.orthogonal() * 17))
+	assert(g.CraftCatalog.RECIPES["军用铁枪"].book == "制作书·军用铁枪")
+	assert(not g.CraftCatalog.WEAPONS.has("铁钩镰") and not g.CraftCatalog.RECIPES.has("铁钩镰"))
+
 	var empty:=0; var shells:=0; var thick:=0
 	seed(567)
 	for i in range(10000):

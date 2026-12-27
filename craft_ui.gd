@@ -78,7 +78,8 @@ func reason(item: String,quantity: int=1) -> String:
 func craft(item: String,quantity: int=1) -> bool:
 	var error:=reason(item,quantity)
 	if error!="": g.toast(error); return false
-	if g.scene_id!="village" or not g.npc_life.service_open(owner_id,g): g.toast("工匠已收工，请在工作时间来访"); return false
+	if not g.npc_life.service_open(owner_id,g): g.toast("工匠已收工，请在工作时间来访"); return false
+	if g.scene_id != g.npc_life.work_scene(owner_id): g.toast("请到屋内工位制作"); return false
 	var worker: Dictionary=g.npc_life.live.get(owner_id,{})
 	if worker.get("scene","")!=g.scene_id or g.player.distance_to(worker.get("pos",Vector2.ZERO))>120: g.toast("请到工匠身边制作"); return false
 	var r: Dictionary=Catalog.RECIPES[item]

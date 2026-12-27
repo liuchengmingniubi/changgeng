@@ -7,24 +7,26 @@
 
 | 角色 | 分支 | 工作目录（工程同级） | 负责范围 |
 |---|---|---|---|
-| ChatGPT | `chatgpt/core` | `../changgeng-chatgpt` | 玩法与系统核心：时间/睡眠/周结算、农田、战斗、委托、商贸、合成、NPC 日程与好感、招募、存档结构 |
-| DeepSeek | `deepseek/visual` | `../changgeng-deepseek` | 美术与表现：角色动画、场景绘制、UI 主题、像素材质与生成工具、预览图 |
+| ChatGPT / Codex | `chatgpt/core` | `../changgeng-chatgpt` | 美术与表现：角色动画、场景绘制、UI 主题、像素材质与生成工具、预览图 |
+| DeepSeek | `deepseek/visual` | `../changgeng-deepseek` | 玩法与系统核心：时间/睡眠/周结算、农田、战斗、委托、商贸、合成、NPC 日程与好感、招募、存档结构 |
 | WorkBuddy | `workbuddy/integration` | `../changgeng-workbuddy` | 集成与工程：回归测试、碰撞/交互校验、Git 流程、打包发布、协作文档 |
+
+2026-11-06 按用户决定交换 ChatGPT 与 DeepSeek 的职责。分支和目录保留历史名称：`chatgpt/core` 现在负责美术（visual），`deepseek/visual` 现在负责系统（core）；下文 core / visual 表示职责，不表示历史分支名。既有成果归属和提交保留，交接通过集成分支进行。
 
 ## 文件归属（尽量避免同文件并发修改）
 
-- **core 主责**：`main.gd` `life_cycle.gd` `farming.gd` `combat.gd` `commerce.gd`
+- **core / DeepSeek 主责**：`main.gd` `life_cycle.gd` `farming.gd` `combat.gd` `commerce.gd`
   `commissions.gd` `commission_data.gd` `craft_catalog.gd` `craft_ui.gd` `cooking.gd`
   `equipment.gd` `gifting.gd` `recruitment.gd` `relationships.gd` `social_data.gd`
   `story_events.gd` `npc_life.gd` `frontier.gd` `weekly_chart.gd` `weekly_report.gd`
   `task_tracker.gd` `inventory_ui.gd` `inventory_profile.gd` `item_slot.gd`
   `bag_stacks.gd` `game_options.gd`
-- **visual 主责**：`actor_visual.gd` `hero_anim_data.gd` `item_art.gd` `world_ground.gd`
+- **visual / ChatGPT 主责**：`actor_visual.gd` `hero_anim_data.gd` `item_art.gd` `world_ground.gd`
   `world_layout.gd` `village_map.gd` `jade_theme.gd` `bronze_trim.gd`
   `assets/**` `previews/**` `tools/pixel/**` `tools/build_hero.py`
 - **integration 主责**：`tests/**` `tools/package.ps1` `tools/run*.sh`
   `COLLABORATION.md` `.gitignore` `.gitattributes` `DEVELOPMENT-*.md` `README.md` `INSTALL.txt`
-- `main.gd` 是交叉热点：visual 若需接入新绘制接口，先在 `workbuddy/integration` 里合，再由 core 统一改。
+- `main.gd` 是交叉热点：visual 若需接入新绘制接口，先在 `workbuddy/integration` 里合，再由 core（DeepSeek）统一改。
 
 ## 验收规则
 

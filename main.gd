@@ -1,6 +1,10 @@
 extends Node2D
 
+const Wood = preload("res://jade_theme.gd")
+
 var ground_layer: Node2D
+const Interiors = preload("res://npc_interiors.gd")
+var interiors = Interiors.new()
 var world_layout=preload("res://world_layout.gd").new()
 var actor_visual=preload("res://actor_visual.gd").new()
 var life=preload("res://life_cycle.gd").new()
@@ -20,6 +24,8 @@ var hurt_flash:=0.0
 var hero_flash_texture: Texture2D
 var commerce=preload("res://commerce.gd").new()
 var task_tracker=preload("res://task_tracker.gd").new()
+var quest_panel: PanelContainer
+var home_tasks_expanded := false
 var quest_heading: Button
 var quest_scroll: ScrollContainer
 var bag_stacks=preload("res://bag_stacks.gd").new()
@@ -30,6 +36,7 @@ var recruitment=preload("res://recruitment.gd").new()
 var npc_life = preload("res://npc_life.gd").new()
 var story_events = preload("res://story_events.gd").new()
 var side_objective: Label
+var quest_divider: HSeparator
 var frontier = preload("res://frontier.gd").new()
 const CraftCatalog=preload("res://craft_catalog.gd")
 var craft_ui=preload("res://craft_ui.gd").new()
@@ -37,13 +44,20 @@ var attack_previous_progress:=-1.0
 var attack_duration:=0.5
 var attack_buffer:=0.0
 var swing_weapon: Dictionary={}
+var swing_item := ""
+const UNARMED_SWING := {"kind":"徒手","attack":4,"duration":0.6,"crit":0.0,"pierce":0.0,"reach":45,"cone":0.5,"combo":1}
+const TOOL_SWINGS := {
+	"镐子": {"kind":"镐子", "duration":0.68, "tool_only":true},
+	"斧子": {"kind":"斧子", "duration":0.62, "tool_only":true},
+	"锄头": {"kind":"锄头", "duration":0.72, "tool_only":true},
+}
 var swing_power:=18
 var equipment = preload("res://equipment.gd").new()
 var attack_power := 18
 var defense := 0
 var quickbar: Array=["","","","", "", ""]
 var quickbar_index := 0
-var quickbar_panel: VBoxContainer
+var quickbar_panel: PanelContainer
 var quickbar_slots: Array=[]
 var quickbar_caption: Label
 var inventory_ui = preload("res://inventory_ui.gd").new()
@@ -52,27 +66,28 @@ var farming = preload("res://farming.gd").new()
 var camera_offset := Vector2.ZERO
 const VILLAGE_GATE := Vector2(4080,1410)
 const VILLAGE_GATE_RETURN := Vector2(4020,1410)
-const VILLAGE_SIZE := Vector2(4344,3258)
+const VILLAGE_SIZE := preload("res://world_layout.gd").WORLD_RECT.size
+const Market = preload("res://village_market.gd")
 const HOUSE_DATA := [
- ["陆承安家",Rect2(90,55,190,105),Vector2(178,176)],
- ["周满仓家",Rect2(325,27,145,95),Vector2(390,139)],
- ["石家",Rect2(560,45,110,80),Vector2(615,143)],
- ["柳知微家",Rect2(890,35,150,100),Vector2(950,153)],
- ["赵成器家",Rect2(1090,58,135,85),Vector2(1250,125)],
- ["孟有田家",Rect2(385,185,170,100),Vector2(465,300)],
- ["田敬修家",Rect2(635,115,290,150),Vector2(795,287)],
- ["长城驻军",Rect2(1015,150,270,120),Vector2(1135,300)],
- ["杜芸娘客栈",Rect2(160,335,240,145),Vector2(275,500)],
- ["康裕商铺",Rect2(455,330,210,145),Vector2(555,494)],
- ["郭成铁匠铺",Rect2(940,365,280,125),Vector2(1080,512)],
- ["冯厚作坊",Rect2(135,545,290,115),Vector2(275,682)],
- ["陶冬生家",Rect2(510,615,155,87),Vector2(580,724)],
- ["秦二郎家",Rect2(795,640,120,83),Vector2(850,745)],
- ["许素问医馆",Rect2(940,550,280,125),Vector2(1085,697)],
- ["曹顺与孟秋娘家",Rect2(80,750,245,100),Vector2(193,875)],
- ["郑绣娘家",Rect2(385,745,245,105),Vector2(495,873)],
- ["罗长生家",Rect2(865,760,180,90),Vector2(950,875)],
- ["白景和家",Rect2(1080,755,180,95),Vector2(1160,875)]
+ ["陆承安家",Rect2(38.9,3.3,164.7,107.1),Vector2(121.25,125.4)],
+ ["周满仓家",Rect2(257.1,-55,144.5,77.2),Vector2(329.35,37.2)],
+ ["石家",Rect2(439.1,-61.2,127.2,78.8),Vector2(502.7,32.6)],
+ ["柳知微家",Rect2(648.7,8,147.4,75.6),Vector2(722.4,98.6)],
+ ["赵成器家",Rect2(842.3,-1.4,147.4,78.8),Vector2(916,92.4)],
+ ["孟有田家",Rect2(1038.8,3.3,157.5,78.8),Vector2(1117.55,97.1)],
+ ["田敬修家",Rect2(281.6,91.5,222.5,74),Vector2(392.85,180.5)],
+ ["长城驻军",Rect2(1122.6,335.2,164.7,96.1),Vector2(1204.95,446.3)],
+ ["杜芸娘客栈",Rect2(229.6,337.2,187.8,96.1),Vector2(323.5,448.3)],
+ ["康裕商铺",Rect2(926.1,204.9,211,81.9),Vector2(1031.6,301.8)],
+ ["郭成铁匠铺",Rect2(1117,567,270,90),Vector2(1252,672)],
+ ["冯厚作坊",Rect2(250.95,559.6,141,96.1),Vector2(321.45,670.7)],
+ ["陶冬生家",Rect2(257.1,706.3,119.9,70.9),Vector2(317.05,792.2)],
+ ["秦二郎家",Rect2(1125,920,118,75),Vector2(1243,1010)],
+ ["许素问医馆",Rect2(1117,784,270,84),Vector2(1252,883)],
+ ["曹顺与孟秋娘家",Rect2(237.4,855.5,155,83.5),Vector2(314.9,954)],
+ ["郑绣娘家",Rect2(430.5,855.4,135.8,77.2),Vector2(498.4,947.6)],
+ ["罗长生家",Rect2(622.7,942,150.3,69.3),Vector2(697.85,1026.3)],
+ ["白景和家",Rect2(846.6,948.3,150.3,69.3),Vector2(921.75,1032.6)]
 ]
 var combat = preload("res://combat.gd").new()
 var hp := 100
@@ -90,15 +105,21 @@ var food_cooldown := 0.0
 var energy := 100.0
 const MAX_ENERGY := 100.0
 var regen_timer := 0.0
+var hp_meter: ProgressBar
+var hp_caption: Label
 var energy_bar: ProgressBar
 var energy_caption: Label
+var xp_meter: ProgressBar
+var xp_caption: Label
+var clock_label: Label
+var coins_label: Label
 var time_minutes := 360.0
 var attack_recovery := 0.0
 var combo := 0
 var combo_window := 0.0
 
 const SAVE := "user://east_sand_save.json"
-const OBJECTIVES := ["查看家中的储物箱，重读父母的遗书", "出门拜访村长田敬修", "拜访铁匠郭成，领取《材料大全》", "拜访许素问，领取《草药大全》", "向许素问领取教学草药", "打开背包，合成一瓶回血药水", "回村向田敬修告别", "沿东侧道路前往长城，向裴肃报名", "跟随韩守义出关，击杀三只普通甲壳虫", "认识同袍，并查看长城失踪名单", "向裴肃领取军籍腰牌"]
+const OBJECTIVES := ["查看家中的储物箱，重读父母的遗书", "出门拜访村长田敬修", "拜访铁匠郭成，领取《材料大全》", "拜访许素问，领取《草药大全》", "向许素问领取教学草药", "打开背包，合成一瓶回血药水", "回村向田敬修告别", "沿东侧道路前往长城，向裴肃报名", "在韩守义处领取实战任务，出关击杀三只普通甲壳虫", "认识同袍，并查看长城失踪名单", "向裴肃领取军籍腰牌"]
 var npc_texture: Texture2D
 var npc_regions := {"elder":Rect2(100,32,230,471),"smith":Rect2(446,24,288,481),"doctor":Rect2(841,32,203,474),"merchant":Rect2(1199,39,239,466),"captain":Rect2(85,513,264,489),"scout":Rect2(464,528,256,474),"soldier":Rect2(834,528,226,474),"medic":Rect2(1219,526,213,476)}
 var sound_bank := {}
@@ -135,6 +156,9 @@ var toast_label: Label
 var toast_time := 0.0
 var modal: PanelContainer
 var modal_body: VBoxContainer
+var guide_pin: Dictionary={}
+var bearing: Label
+@onready var dialogue_view:=preload("res://dialogue_view.gd").new()
 var dialogue_panel: PanelContainer
 var dialogue_text: Label
 var name_label: Label
@@ -145,6 +169,10 @@ var walk_blend := 0.0
 var actual_walk := false
 var inventory_page := 0
 const ATTACK_DURATION := 0.42
+
+const BossHall=preload("res://boss_hall.gd")
+var boss_only: bool="--boss-hall" in OS.get_cmdline_user_args()
+var boss_back:=Callable()
 
 func _ready() -> void:
 	var local_font := FontFile.new()
@@ -163,13 +191,6 @@ func _ready() -> void:
 				hero_texture = ImageTexture.create_from_image(picture)
 				var white: Image=picture.duplicate(); white.adjust_bcs(1.0,0.0,0.0); white.adjust_bcs(2.0,1.0,1.0); hero_flash_texture=ImageTexture.create_from_image(white)
 			else: scene_art[art_id] = ImageTexture.create_from_image(picture)
-	var npc_image:=Image.new()
-	if npc_image.load("res://assets/art/npcs.png")==OK:
-		for yy in range(npc_image.get_height()):
-			for xx in range(npc_image.get_width()):
-				var color:=npc_image.get_pixel(xx,yy)
-				if color.a<0.95: npc_image.set_pixel(xx,yy,Color(0,0,0,0))
-		npc_texture=ImageTexture.create_from_image(npc_image)
 	sound_player=AudioStreamPlayer.new()
 	sound_player.volume_db=-9
 	add_child(sound_player)
@@ -184,33 +205,36 @@ func _ready() -> void:
 			sound_bank[sound_name]=stream
 	game_options.setup(self)
 	actor_visual.setup()
+	npc_texture = actor_visual.npc_art.first_texture
 	ground_layer=preload("res://world_ground.gd").new(); ground_layer.game=self; ground_layer.z_index=-100; add_child(ground_layer)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	relationships.initialize_new(self)
 	build_ui()
 	for child in ui.get_children():
-		if child is PanelContainer: preload("res://jade_theme.gd").install(child)
+		if child is PanelContainer and not child.has_meta("compact_hud"): preload("res://jade_theme.gd").install(child)
 	farming.initialize()
 	life.initialize(self)
 	weekly.data(self)
 	combat.reset_enemies()
+	player = Interiors.rest_at("home")
 	setup_scene()
+	if boss_only:
+		show_boss_hall()
+		return
 	if FileAccess.file_exists(SAVE):
 		show_dialog([["东沙旧事", "发现已有旅程。按 F5 继续存档，或从此刻重新开始。"]])
 	else:
-		show_dialog([["第一章 · 魔怪危机", "东沙村，清晨。\n风掠过屋檐，你在熟悉的房间醒来。今天，你打算去长城报名。"], ["陆承安", "先收拾行李，再去看看田伯。他多半又在担心我。\n\nWASD 移动 · F 交互 · I 背包 · J 人物 · Esc 关闭界面"]])
+		show_dialog([["第一章 · 魔怪危机", "东沙村，清晨。\n风掠过屋檐，你在熟悉的房间醒来。今天，你打算去长城报名。"], ["陆承安", "先收拾行李，再去看看田伯。他多半又在担心我。"]])
 
-func panel_style(bg: String,border: String="a98a50") -> StyleBoxFlat:
-	var style=preload("res://jade_theme.gd").card(bg,border,10)
-	style.content_margin_left=18; style.content_margin_right=18; style.content_margin_top=12; style.content_margin_bottom=12
-	return style
+func panel_style(_bg: String,_border: String="") -> StyleBoxFlat:
+	return Wood.frame()
 
 func label(text_value: String, size: int = 18, color: String = "244b3d") -> Label:
 	var l := Label.new()
 	l.text = text_value
 	l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", Color("72572f" if color=="efc888" else color))
+	l.add_theme_color_override("font_color", Wood.INK if color in ["244b3d","efc888"] else Color(color))
 	return l
 
 func button(text_value: String, callback: Callable) -> Button:
@@ -219,83 +243,185 @@ func button(text_value: String, callback: Callable) -> Button:
 	b.add_theme_font_override("font", font)
 	b.add_theme_font_size_override("font_size", 18)
 	b.custom_minimum_size.y = 42
-	for state in ["normal","hover","pressed","disabled"]:
-		b.add_theme_stylebox_override(state,panel_style("d7dfbe" if state=="normal" else ("e8e8ca" if state=="hover" else "b9cbaa")))
-	for state in ["font_color","font_hover_color","font_pressed_color"]: b.add_theme_color_override(state,Color("244b3d"))
-	b.add_theme_color_override("font_disabled_color",Color("858c77"))
+	Wood.button(b)
 	b.pressed.connect(callback)
 	return b
+
+func hud_card(at: Vector2, width: float) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.set_meta("compact_hud", true)
+	card.position = at
+	card.custom_minimum_size.x = width
+	card.add_theme_stylebox_override("panel",Wood.frame(true))
+	ui.add_child(card)
+	Wood.install(card)
+	return card
+
+func hud_meter(parent: VBoxContainer, title: String, color: String) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var heading := label(title, 12, "703416")
+	heading.custom_minimum_size.x = 27
+	row.add_child(heading)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(90, 11)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color("69371f")
+	background.set_corner_radius_all(3)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(color)
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", background)
+	bar.add_theme_stylebox_override("fill", fill)
+	row.add_child(bar)
+	var value := label("", 12, "532615")
+	value.custom_minimum_size.x = 64
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(value)
+	return {"bar": bar, "value": value}
+
+func draw_avatar(face: Control) -> void:
+	var p:=face.size/2
+	face.draw_circle(p,40,Wood.EDGE)
+	face.draw_circle(p,37,Wood.HONEY)
+	face.draw_circle(p,34,Color("ffe399"))
+	if actor_visual.map_texture:
+		face.draw_texture_rect_region(actor_visual.map_texture,Rect2(p-Vector2(32,36),Vector2(64,71)),Rect2(284,20,200,221))
 
 func build_ui() -> void:
 	ui = CanvasLayer.new()
 	add_child(ui)
-	var top := PanelContainer.new()
-	top.position = Vector2(24, 20)
-	top.size = Vector2(1232, 90)
-	top.add_theme_stylebox_override("panel", panel_style("1d3c35f5","b99b5a"))
-	ui.add_child(top)
-	var hud_rows:=VBoxContainer.new()
-	top.add_child(hud_rows)
-	hud = label("", 16,"efe2ba")
+	var top := hud_card(Vector2(20, 18), 334)
+	var status:=HBoxContainer.new()
+	status.add_theme_constant_override("separation",9)
+	top.add_child(status)
+	var face:=Control.new()
+	face.custom_minimum_size.x=82
+	status.add_child(face)
+	face.draw.connect(draw_avatar.bind(face))
+	var hud_rows := VBoxContainer.new()
+	hud_rows.add_theme_constant_override("separation", 3)
+	hud_rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	status.add_child(hud_rows)
+	hud = label("", 17, "532615")
 	hud_rows.add_child(hud)
-	var energy_row:=HBoxContainer.new()
-	hud_rows.add_child(energy_row)
-	energy_bar=ProgressBar.new()
-	energy_bar.max_value=MAX_ENERGY
-	energy_bar.show_percentage=false
-	energy_bar.custom_minimum_size=Vector2(180,16)
-	energy_bar.add_theme_stylebox_override("background",panel_style("aab79a"))
-	energy_bar.add_theme_stylebox_override("fill",panel_style("62885b"))
-	energy_row.add_child(energy_bar)
-	energy_caption=label("",14,"c5d7ba")
-	energy_row.add_child(energy_caption)
-	var quest := PanelContainer.new()
-	quest.position = Vector2(24, 116)
-	quest.custom_minimum_size = Vector2(270, 146)
-	quest.add_theme_stylebox_override("panel", panel_style("d7dfc4f4","9e844f"))
-	ui.add_child(quest)
-	var shell:=VBoxContainer.new(); quest.add_child(shell)
+	var health := hud_meter(hud_rows, "生命", "de5331")
+	hp_meter = health.bar
+	hp_caption = health.value
+	var stamina := hud_meter(hud_rows, "精力", "529042")
+	energy_bar = stamina.bar
+	energy_bar.max_value = MAX_ENERGY
+	energy_caption = stamina.value
+	var experience := hud_meter(hud_rows, "经验", "ecab38")
+	xp_meter = experience.bar
+	xp_caption = experience.value
+	var world := hud_card(Vector2.ZERO, 278)
+	world.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	world.offset_left = -298
+	world.offset_right = -20
+	world.offset_top = 18
+	world.offset_bottom = 18
+	world.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	var world_rows := VBoxContainer.new()
+	world.add_child(world_rows)
+	var world_status := HBoxContainer.new()
+	world_status.add_theme_constant_override("separation", 8)
+	world_rows.add_child(world_status)
+	clock_label = label("", 14, "532615")
+	clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	world_status.add_child(clock_label)
+	coins_label = label("", 14, "933816")
+	coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	world_status.add_child(coins_label)
+	location_label = label("", 14, "6b351a")
+	location_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	var location_row:=HBoxContainer.new()
+	world_rows.add_child(location_row)
+	location_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	location_row.add_child(location_label)
+	var map_link:=button("舆图  M",show_village_map)
+	map_link.name="OpenGuide"
+	map_link.custom_minimum_size=Vector2(75,31)
+	map_link.add_theme_font_size_override("font_size",14)
+	Wood.button(map_link,"primary")
+	location_row.add_child(map_link)
+	bearing=label("",15,"226451")
+	bearing.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	bearing.hide()
+	world_rows.add_child(bearing)
+	dialogue_view.name="Dialogue"
+
+	quest_panel = hud_card(Vector2(20, 140), 274)
+	var shell:=VBoxContainer.new(); quest_panel.add_child(shell)
 	quest_heading=button("1.1 参军 ▾",func():
-		quest_scroll.visible=not quest_scroll.visible
-		flags["tasks_collapsed"]=not quest_scroll.visible
-		update_hud(); mark_dirty())
-	quest_heading.add_theme_font_size_override("font_size",14); shell.add_child(quest_heading)
-	quest_scroll=ScrollContainer.new(); quest_scroll.custom_minimum_size=Vector2(250,360); quest_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+		if interiors.active_id == "home":
+			home_tasks_expanded = not quest_scroll.visible
+		else:
+			flags["tasks_collapsed"] = quest_scroll.visible
+			mark_dirty()
+		update_hud())
+	quest_heading.add_theme_font_size_override("font_size", 14)
+	quest_heading.custom_minimum_size.y = 31
+	Wood.button(quest_heading,"primary")
+	shell.add_child(quest_heading)
+	quest_scroll = ScrollContainer.new()
+	quest_scroll.custom_minimum_size = Vector2(232, 72)
+	quest_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	shell.add_child(quest_scroll)
-	var box:=VBoxContainer.new(); box.custom_minimum_size.x=230; box.size_flags_horizontal=Control.SIZE_EXPAND_FILL; quest_scroll.add_child(box)
-	box.add_child(label("主线",14,"72572f"))
-	objective=label("",14); objective.custom_minimum_size.x=230; objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; box.add_child(objective)
-	box.add_child(HSeparator.new()); box.add_child(label("支线",14,"72572f"))
-	side_objective=label("",13); side_objective.custom_minimum_size.x=230; side_objective.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; box.add_child(side_objective)
-	location_label = label("", 16, "365944")
-	location_label.position = Vector2(32, 595)
-	ui.add_child(location_label)
-	prompt = label("", 19, "fff0c9")
-	var prompt_card:=PanelContainer.new(); prompt_card.position=Vector2(410,684); prompt_card.custom_minimum_size=Vector2(520,44)
-	prompt_card.visible=false
-	prompt_card.add_theme_stylebox_override("panel",panel_style("203e38e8","a78c53")); ui.add_child(prompt_card); prompt_card.add_child(prompt)
-	toast_panel=PanelContainer.new(); toast_panel.position=Vector2(370,102); toast_panel.z_index=100; toast_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quest_scroll.add_child(box)
+	objective = label("", 14, "552311")
+	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(objective)
+	quest_divider = HSeparator.new()
+	box.add_child(quest_divider)
+	side_objective = label("", 14, "864820")
+	side_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(side_objective)
+	prompt = label("", 16, "552311")
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var prompt_card := PanelContainer.new()
+	prompt_card.custom_minimum_size = Vector2(292, 44)
+	prompt_card.visible = false
+	prompt_card.add_theme_stylebox_override("panel", Wood.frame(true))
+	ui.add_child(prompt_card)
+	prompt_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	prompt_card.offset_left = -146
+	prompt_card.offset_right = 146
+	prompt_card.offset_top = -166
+	prompt_card.offset_bottom = -122
+	prompt_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	prompt_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	prompt_card.add_child(prompt)
+	toast_panel=PanelContainer.new(); toast_panel.position=Vector2(370,27); toast_panel.z_index=100; toast_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	toast_panel.add_theme_stylebox_override("panel",panel_style("e0e5cdf8","bd975c")); ui.add_child(toast_panel)
 	toast_label=label("",16,"244b3d"); toast_label.custom_minimum_size.x=500; toast_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; toast_label.mouse_filter=Control.MOUSE_FILTER_IGNORE; toast_panel.add_child(toast_label); toast_panel.hide()
-	var help := label("WASD 移动    F 交互 · Tab切换目标    左键 攻击    I 背包 / 合成    J 人物    K 任务记录    M 村庄地图    F5 读档    F6 存档", 14, "b8b9a4")
-	help.position = Vector2(200, 770)
-	ui.add_child(help)
+	var menu_shade := ColorRect.new()
+	menu_shade.color = Color("241306a3")
+	menu_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(menu_shade)
+	menu_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu_shade.hide()
 	dialogue_panel = PanelContainer.new()
-	dialogue_panel.position = Vector2(120, 534)
-	dialogue_panel.size = Vector2(1040, 218)
-	dialogue_panel.add_theme_stylebox_override("panel", panel_style("e0e5cdfb", "c09a60"))
+	dialogue_panel.position=Vector2(120,528)
+	dialogue_panel.size=Vector2(1040,238)
+	dialogue_panel.add_theme_stylebox_override("panel",Wood.frame())
 	ui.add_child(dialogue_panel)
-	var db := VBoxContainer.new()
-	dialogue_panel.add_child(db)
-	name_label = label("", 22, "72572f")
-	db.add_child(name_label)
-	dialogue_text = label("", 20)
-	dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dialogue_text.custom_minimum_size = Vector2(990, 112)
-	db.add_child(dialogue_text)
-	db.add_child(label("F / Enter / 点击继续", 13, "506e56"))
+	dialogue_view.attach(self)
 	dialogue_panel.hide()
+	dialogue_panel.visibility_changed.connect(func():
+		for panel in [world,top,quest_panel]:
+			panel.visible=not dialogue_panel.visible and not modal.visible
+		if dialogue_panel.visible:
+			prompt_card.hide()
+			if is_instance_valid(quickbar_panel): quickbar_panel.hide())
 	modal = PanelContainer.new()
+	modal.theme=Wood.modal_theme(font)
 	modal.position = Vector2(300, 100)
 	modal.size = Vector2(680, 620)
 	modal.add_theme_stylebox_override("panel", panel_style("e0e5cdfc"))
@@ -304,25 +430,57 @@ func build_ui() -> void:
 	modal.add_child(modal_body)
 	modal.hide()
 	modal.visibility_changed.connect(func():
-		if not modal.visible: gifting.cancel(); relationships.cancel_question())
-	quickbar_panel=VBoxContainer.new()
-	quickbar_panel.position=Vector2(1178,156)
-	quickbar_panel.add_theme_constant_override("separation",5)
-	ui.add_child(quickbar_panel)
-	quickbar_panel.add_child(label("物品栏",14,"efcf83"))
+		menu_shade.visible = modal.visible
+		for panel in [top,world,quest_panel]: panel.visible=not modal.visible and not dialogue_panel.visible
+		if modal.visible:
+			prompt_card.hide()
+			if is_instance_valid(quickbar_panel): quickbar_panel.hide()
+		else:
+			gifting.cancel()
+			relationships.cancel_question())
+	quickbar_panel = hud_card(Vector2.ZERO, 550)
+	quickbar_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	quickbar_panel.offset_left = -275
+	quickbar_panel.offset_right = 275
+	quickbar_panel.offset_top = -108
+	quickbar_panel.offset_bottom = -14
+	quickbar_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var slots:=HBoxContainer.new()
+	slots.alignment=BoxContainer.ALIGNMENT_CENTER
+	slots.add_theme_constant_override("separation",9)
+	quickbar_panel.add_child(slots)
 	for i in range(6):
-		var index: int=i
-		var slot=load("res://item_slot.gd").new()
-		slot.icon_font=font
-		slot.slot_minimum=Vector2(64,58)
+		var index: int = i
+		var slot = load("res://item_slot.gd").new()
+		slot.icon_font = font
+		slot.slot_minimum = Vector2(68, 68)
+		slot.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		slot.golden=true
-		slot.jade=true
-		slot.pressed.connect(func(): quickbar_index=index; refresh_quickbar(); mark_dirty())
-		slot.context_requested.connect(func(): quickbar_index=index; use_quickbar_item())
+		slot.number=index+1
+		slot.pressed.connect(func(): quickbar_index = index; refresh_quickbar(); mark_dirty())
+		slot.context_requested.connect(func(): quickbar_index = index; use_quickbar_item())
 		quickbar_slots.append(slot)
-		quickbar_panel.add_child(slot)
-	quickbar_caption=label("滚轮切换\n右键使用",12,"355443")
-	quickbar_panel.add_child(quickbar_caption)
+		slots.add_child(slot)
+	var bag:=button("行囊",show_inventory)
+	bag.name="OpenBag"
+	bag.tooltip_text="打开行囊  ·  I"
+	bag.add_theme_font_size_override("font_size",15)
+	bag.custom_minimum_size.x=62
+	bag.draw.connect(func(): preload("res://item_art.gd").draw(bag,"初始种子",Rect2(14,5,34,34)))
+	Wood.button(bag,"tab")
+	for key in ["normal","hover","pressed"]:
+		bag.get_theme_stylebox(key).content_margin_top=36
+	slots.add_child(bag)
+	quickbar_caption=label("",14)
+	quickbar_caption.position=Vector2(-351,-34)
+	quickbar_caption.size=Vector2(240,25)
+	quickbar_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	quickbar_caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	quickbar_caption.add_theme_color_override("font_color",Wood.CREAM)
+	quickbar_caption.add_theme_color_override("font_outline_color",Wood.EDGE)
+	quickbar_caption.add_theme_constant_override("outline_size",5)
+	quickbar_caption.hide()
+	bag.add_child(quickbar_caption)
 	update_hud()
 
 func migrate_bag_capacity() -> void:
@@ -384,15 +542,16 @@ func refresh_quickbar() -> void:
 		var key: String=str(quickbar[i])
 		slot.item_name=key if int(inventory.get(key,0))>0 else ""
 		slot.quantity=bag_stacks.hot_count(key,self,false)
-		slot.cooldown_seconds=potion_cooldown if key=="回血药水" else 0.0
+		slot.unavailable = key == "回血药水" and potion_cooldown > 0.0
 		slot.selected=i==quickbar_index
-		slot.tooltip_text=inventory_ui.tooltip(key,slot.quantity,self) if slot.item_name!="" else "空格"
+		slot.tooltip_text = slot.item_name
 		slot.queue_redraw()
-	var selected_name: String=str(quickbar[quickbar_index])
+	var selected_name: String = quickbar_slots[quickbar_index].item_name
 	if selected_name!=last_quickbar_name:
+		attack_buffer=0
 		if last_quickbar_name!="" and CraftCatalog.WEAPONS.has(selected_name): toast("切换武器："+selected_name)
 		last_quickbar_name=selected_name
-	quickbar_caption.text=selected_name+"\n滚轮切换\n右键使用" if selected_name!="" else "滚轮切换\n右键使用"
+	quickbar_caption.text = selected_name
 	quickbar_panel.visible=not modal.visible and not dialogue_panel.visible
 
 func use_quickbar_item() -> void:
@@ -414,62 +573,103 @@ func use_quickbar_item() -> void:
 	else: toast(key+"：当前可携带，暂无直接使用动作")
 
 func update_hud() -> void:
-	hud.text = "长庚 · 东沙旧事    陆承安 Lv.%d    生命 %d/%d    经验 %d/%d    铜钱 %d    药水[1] ×%d  第%d天" % [level,hp,max_hp,xp,xp_required(),coins,int(inventory.get("回血药水",0)),farming.day]
-	hud.text+="  %02d:%02d" % [int(time_minutes)/60,int(time_minutes)%60]
-	if is_instance_valid(energy_bar):
-		energy_bar.value=energy
-		energy_caption.text="精力 %d/100 · %s   食物无冷却 · 药水冷却 %ds" % [int(energy),"缓慢回血中" if energy>=70 and hp<max_hp else "精力达到70%时缓慢回血",int(ceil(potion_cooldown))]
-	objective.text=task_tracker.main_text(self)
-	if is_instance_valid(side_objective): side_objective.text=task_tracker.side_text(self)+commissions.summary(self)
-	if is_instance_valid(quest_heading):
-		quest_heading.text=("1.1 参军" if step<11 else "1.2 搜寻")+(" [+]" if flags.get("tasks_collapsed",false) else " [-]")
-		quest_scroll.visible=not flags.get("tasks_collapsed",false)
-	location_label.text = {"clinic":"东沙村 / 许氏医馆","home":"东沙村 / 陆家旧宅", "village":"东沙村 / 村中", "wall":"东境长城 / 驻军关口","field":"长城外 / 浅层沙地","barracks":"东境长城 / 食宿院","mill":"东沙村 / 南侧磨坊"}.get(scene_id, "")
-	if scene_id.begins_with("home_"): location_label.text="东沙村 / "+str(npc_life.PEOPLE[scene_id.trim_prefix("home_")].name)+"的住处"
+	hud.text = "陆承安   Lv.%d" % level
+	hp_meter.max_value = max_hp
+	hp_meter.value = hp
+	hp_caption.text = "%d/%d" % [hp, max_hp]
+	energy_bar.value = energy
+	energy_caption.text = "%d/%d" % [int(energy), int(MAX_ENERGY)]
+	xp_meter.max_value = xp_required()
+	xp_meter.value = xp if level < 20 else xp_meter.max_value
+	xp_caption.text = "%d/%d" % [xp, xp_required()] if level < 20 else "已满"
+	clock_label.text = "%s · 第%d天  %02d:%02d" % [Market.SEASONS[Market.season(farming.day)],farming.day,int(time_minutes)/60,int(time_minutes)%60]
+	coins_label.text = "%d 文" % coins
+	objective.text = task_tracker.main_text(self)
+	var active_tasks := PackedStringArray()
+	var side: String = task_tracker.side_text(self)
+	var notices: String = commissions.summary(self).strip_edges()
+	if not side.is_empty():
+		active_tasks.append("支线\n" + side)
+	if not notices.is_empty():
+		active_tasks.append(notices)
+	side_objective.text = "\n\n".join(active_tasks)
+	var extra := not side_objective.text.is_empty()
+	side_objective.visible = extra
+	quest_divider.visible = extra
+	var expanded: bool = home_tasks_expanded if interiors.active_id == "home" else not flags.get("tasks_collapsed", false)
+	quest_heading.text = ("1.1 参军" if step < 11 else "1.2 搜寻") + ("  ▾" if expanded else "  ▸")
+	var height := 170.0 if extra else 72.0
+	if quest_scroll.visible != expanded or quest_scroll.custom_minimum_size.y != height:
+		quest_scroll.custom_minimum_size.y = height
+		quest_scroll.visible = expanded
+		quest_panel.call_deferred("reset_size")
+	location_label.text = {"clinic":"东沙村 / 许氏医馆","home":"东沙村 / 陆家旧宅", "village":"东沙村 / 村中", "wall":"东境长城 / 驻军关口","field":"塞外 / 浅层沙地","desert_road":"塞外 / 沙漠古道","desert_deep":"塞外 / 沙漠深处","barracks":"东境长城 / 食宿院","mill":"东沙村 / 南侧磨坊"}.get(scene_id, "")
+	if scene_id == "road_station": location_label.text = "塞外 / 废弃驿站"
+	if scene_id.begins_with("home_"):
+		var id := scene_id.trim_prefix("home_")
+		if npc_life.PEOPLE.has(id):
+			location_label.text = "东沙村 / " + str(npc_life.PEOPLE[id].name) + "的住处"
+		else:
+			for workshop in Interiors.WORKSHOPS.values():
+				if workshop.id == id:
+					location_label.text = "东沙村 / " + str(workshop.name)
+					break
+	location_label.tooltip_text=location_label.text
 
 func setup_scene() -> void:
-	if scene_id=="clinic":
+	if scene_id == "home" and interiors.active_id != "home":
+		home_tasks_expanded = false
+	interiors.enter(scene_id)
+	if scene_id=="clinic" and interiors.room.is_empty():
 		actors=[{"id":"clinic_exit","name":"离开医馆","pos":Vector2(640,615)},{"id":"clinic_bed","name":"医馆床铺","pos":Vector2(440,395)},{"id":"clinic_treatment","name":"请许素问治疗","pos":Vector2(820,470)}]
 		obstacles.assign([Rect2(320,210,165,145),Rect2(820,220,100,130)])
 		world_layout.setup(self); npc_life.setup(self); update_hud(); update_camera(true); queue_redraw(); return
 	actors.clear()
 	obstacles.clear()
-	if scene_id == "home":
+	if not interiors.room.is_empty():
+		obstacles.assign(interiors.room.solids)
+		actors = interiors.actors(scene_id)
+		if not movement_bounds().has_point(player) or blocked(player):
+			player = interiors.room.spawn
+	elif scene_id == "home":
 		obstacles = [Rect2(365,235,115,150),Rect2(870,250,100,60),Rect2(640,270,165,65),Rect2(810,465,140,70),Rect2(305,200,50,180)]
 		actors = [{"id":"chest","name":"家中储物箱","pos":Vector2(905,285)}, {"id":"letter","name":"父母的遗书","pos":Vector2(710,333)}, {"id":"bed","name":"休息与保存","pos":Vector2(440,395)}, {"id":"exit","name":"出门","pos":Vector2(640,615)}, {"id":"kitchen","name":"灶台 · 打开合成大全","pos":Vector2(835,535)}]
 	elif scene_id.begins_with("home_"):
 		obstacles=[Rect2(320,220,160,130),Rect2(820,220,110,125)]
-		var resident: String=scene_id.trim_prefix("home_")
 		actors=[{"id":"resident_exit","name":"返回村庄","pos":Vector2(640,615)}]
 	elif scene_id=="mill":
 		obstacles=[Rect2(310,220,140,90),Rect2(810,250,130,110)]
 		actors=[{"id":"mill_work","name":"周满仓 · 付费磨面","pos":Vector2(850,410)},{"id":"mill_exit","name":"返回公共农田","pos":Vector2(640,615)}]
 	elif scene_id == "village":
 		for house in HOUSE_DATA:
-			var r: Rect2=house[1]
-			obstacles.append(Rect2(r.position*2,r.size*2))
 			actors.append({"id":"house_"+str(HOUSE_DATA.find(house)),"name":str(house[0]),"pos":house[2]*2})
-		# The Great Wall has an open passage at the eastern gate.
-		obstacles.append(Rect2(2540,0,260,800))
-		obstacles.append(Rect2(2640,1000,160,1172))
-		obstacles.append(Rect2(1355,1000,220,110))
 		actors.append_array([
-			{"id":"home","name":"返回家中","pos":Vector2(356,352)},
+			{"id":"home","name":HOUSE_DATA[0][0],"pos":world_layout.HOME_DOOR},
 			{"id":"elder","name":"田敬修 · 村长","pos":Vector2(1580,610)},
 			{"id":"smith","name":"郭成 · 铁匠","pos":Vector2(2140,1040)},
 			{"id":"doctor","name":"许素问 · 村医","pos":Vector2(2130,1410)},
 			{"id":"merchant","name":"康裕 · 商人","pos":Vector2(1100,1020)},
-			{"id":"wall","name":"前往长城关口 · F进入","pos":VILLAGE_GATE/world_layout.SCALE},
-			{"id":"south_gate","name":"村庄南门","pos":Vector2(1440,1980)},
+			{"id":"wall","name":"长城关口","pos":VILLAGE_GATE/world_layout.SCALE},
+			{"id":"south_gate","name":"南边旱谷","pos":world_layout.SOUTH_EXIT},
 			{"id":"commission_board","name":"公告栏 · 委托／悬赏","pos":commissions.BOARD_POS/world_layout.SCALE},
-			{"id":"mill_entry","name":"周家磨坊 · 进入","pos":cooking.MILL_POS/world_layout.SCALE},
-			{"id":"well","name":"村井 · 补充灌溉用水","pos":Vector2(1200,1090)},
+			{"id":"mill_entry","name":"周家磨坊","pos":cooking.MILL_POS/world_layout.SCALE},
+			{"id":"well","name":"门前石井","pos":world_layout.WELL_POINT},
 			{"id":"farmer","name":"周满仓 · 周家磨坊","pos":cooking.MILL_POS/world_layout.SCALE}])
 		for i in range(farming.plots.size()):
-			actors.append({"id":"farm_"+str(i),"name":"农田 · F开垦/播种/浇水/收获","pos":farming.plots[i].pos/world_layout.SCALE})
+			actors.append({"id":"farm_"+str(i),"name":"农田 · 开垦/播种/浇水/收获","pos":farming.plots[i].pos/world_layout.SCALE})
 	elif frontier.SIZES.has(scene_id):
 		frontier.setup(self)
+		if scene_id in frontier.COMBAT_MAPS and flags.get("training_done", false) and not flags.get("training_active", false):
+			combat.unlock_field_enemies()
 	world_layout.setup(self)
+	if scene_id in frontier.COMBAT_MAPS:
+		combat.attack_art.setup()
+		for enemy in combat.enemies:
+			if combat.present(enemy, scene_id) and blocked(enemy.pos) and not blocked(enemy.home):
+				enemy.pos = enemy.home
+		for drop in combat.loot:
+			if drop.get("scene", "field") == scene_id:
+				drop.pos = frontier.nearest_field_ground(self, drop.pos)
 	story_events.setup(self)
 	npc_life.setup(self)
 	update_hud()
@@ -477,7 +677,7 @@ func setup_scene() -> void:
 	queue_redraw()
 	if scene_id=="field" and not flags.get("field_tutorial",false):
 		flags["field_tutorial"]=true
-		show_dialog([["关外巡防","甲壳虫正面甲壳较硬。看见前方橙色预警后向侧面走开，趁冲撞结束时反击。\n左键或按住连击；数字1喝药。开局没有闪避。\n家中或营房休息可恢复生命；关外草药稀少，每三日恢复一次。"]])
+		show_dialog([["关外巡防","甲壳虫正面甲壳较硬。看见它头顶出现蓄力条时，从侧面让开，等它停下再反击。"]])
 
 func _process(delta: float) -> void:
 	weekly.tick(delta)
@@ -487,7 +687,6 @@ func _process(delta: float) -> void:
 		attack_buffer=0
 	elif attack_release_required and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack_release_required=false
 	refresh_quickbar()
-	update_camera(false,delta)
 	elapsed += delta
 	step_clock=maxf(0,step_clock-delta)
 	if actual_walk and step_clock<=0 and not dialogue_panel.visible and not modal.visible:
@@ -508,7 +707,10 @@ func _process(delta: float) -> void:
 	toast_panel.visible = toast_time>0 and not transition
 	if not dialogue_panel.visible and not modal.visible and not transition:
 		tick_clock(delta)
-		if life.waking: queue_redraw(); return
+		if life.waking:
+			update_camera(false,delta)
+			queue_redraw()
+			return
 		if eating_time>0: tick_eating(delta)
 		npc_life.tick(delta,self)
 		invulnerability=maxf(0,invulnerability-delta)
@@ -517,35 +719,44 @@ func _process(delta: float) -> void:
 		food_cooldown=maxf(0,food_cooldown-delta)
 		combat.tick(delta,self)
 		if dialogue_panel.visible:
+			update_camera(false,delta)
 			queue_redraw()
 			return
 		if (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or attack_buffer>0) and attack_time<=0 and attack_recovery<=0 and not pointer_over_ui() and not attack_release_required: start_attack()
 		var v := Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
-		if v != Vector2.ZERO:
-			if attack_time<=0: facing = v
+		if v != Vector2.ZERO and attack_time<=0 and attack_recovery<=0 and attack_previous_progress<0:
+			facing = v
 			movement_time += delta
-		var old_position := player
-		player=sweep_move(player,v*(125 if attack_time>0 else 175)*(0.6 if energy<=0 else 1.0)*delta,movement_bounds())
-		actual_walk = player.distance_to(old_position)>0.01
+			var old_position := player
+			player=sweep_move(player,v*175*(0.6 if energy<=0 else 1.0)*delta,movement_bounds())
+			actual_walk = player.distance_to(old_position)>0.01
 		tick_energy(delta,actual_walk)
 		var near = nearest()
 		prompt.text = interaction_prompt(near) if not near.is_empty() else ""
 	else:
 		prompt.text = ""
 	prompt.get_parent().visible=prompt.text!=""
+	quickbar_caption.visible=not quickbar_caption.text.is_empty() and prompt.text.is_empty()
+	update_bearing()
+	update_camera(false,delta)
 	queue_redraw()
 
 func movement_bounds() -> Rect2:
-	if scene_id=="village": return Rect2(40,40,VILLAGE_SIZE.x-80,VILLAGE_SIZE.y-80)
+	if not interiors.room.is_empty() and interiors.active_id == Interiors.room_id(scene_id):
+		return interiors.room.bounds
+	if scene_id=="village": return world_layout.WORLD_RECT.grow(-40)
+	if scene_id == "road_station": return frontier.STATION_ROOM.grow(-10.0)
 	if frontier.SIZES.has(scene_id): return Rect2(Vector2(35,35),frontier.SIZES[scene_id]-Vector2(70,70))
 	return Rect2(275,200,725,430) if scene_id in ["home","mill","clinic"] or scene_id.begins_with("home_") else Rect2(24,105,1230,635)
 
 func update_camera(snap: bool=false,delta: float=0.0) -> void:
 	var target:=Vector2.ZERO
 	if scene_id=="village":
-		target=Vector2(clampf(player.x-640,0,VILLAGE_SIZE.x-1280),clampf(player.y-400,0,VILLAGE_SIZE.y-800))
+		var limits: Rect2 = world_layout.WORLD_RECT
+		target=Vector2(clampf(player.x-640,limits.position.x,limits.end.x-1280),clampf(player.y-400,limits.position.y,limits.end.y-800))
 	if frontier.SIZES.has(scene_id): target=frontier.camera_target(self)
-	camera_offset=(target if snap else camera_offset.lerp(target,minf(1,delta*9))).round()
+	# Keep subpixel state so slow movement settles smoothly at every frame rate.
+	camera_offset=target if snap else camera_offset.lerp(target,1.0-exp(-9.0*maxf(delta,0.0)))
 	position=-camera_offset
 
 func sweep_move(origin: Vector2,offset: Vector2,bounds: Rect2) -> Vector2:
@@ -558,17 +769,23 @@ func sweep_move(origin: Vector2,offset: Vector2,bounds: Rect2) -> Vector2:
 	return result
 
 func blocked(p: Vector2) -> bool:
+	if scene_id == "village" and world_layout.home_reference.blocks_foot(p/world_layout.SCALE,9.0/world_layout.SCALE):
+		return true
 	for r in obstacles:
 		if r.grow(9).has_point(p):
 			return true
 	return false
 
+func target_distance(actor: Dictionary) -> float:
+	return minf(player.distance_to(actor.pos), player.distance_to(actor.get("talk_at", Vector2.INF)))
+
 func nearby_targets() -> Array:
 	var found: Array=[]
 	for a in actors:
-		if a.id!="house_0" and player.distance_to(a.pos)<(38 if str(a.id).begins_with("farm_") else 68): found.append(a)
+		if a.id!="house_0" and target_distance(a)<(38 if str(a.id).begins_with("farm_") else 68): found.append(a)
 	found.sort_custom(func(a,b):
-		var da: float=player.distance_to(a.pos); var db: float=player.distance_to(b.pos)
+		var da := target_distance(a)
+		var db := target_distance(b)
 		return str(a.id)<str(b.id) if absf(da-db)<0.01 else da<db)
 	return found
 
@@ -588,16 +805,40 @@ func cycle_target() -> void:
 	interaction_target=str(targets[(index+1)%targets.size()].id)
 	prompt.text=interaction_prompt(nearest())
 
+func house_access(index: int) -> Dictionary:
+	if Interiors.WORKSHOPS.has(index):
+		return {"room":"home_" + str(Interiors.WORKSHOPS[index].id)}
+	for owner in npc_life.PEOPLE:
+		if int(npc_life.PEOPLE[owner].get("house",-1)) != index: continue
+		if npc_life.working(owner,time_minutes) or npc_life.waiting_for_task(owner,step):
+			return {"room":"clinic" if owner == "doctor" else "home_" + str(owner)}
+		return {"closed":npc_life.PEOPLE[owner].name}
+	return {}
+
 func interaction_prompt(a: Dictionary) -> String:
 	var id: String=str(a.id)
 	var action: String="交互"
 	if npc_life.PEOPLE.has(id): action="交谈／赠送" if gifting.held_item(self)!="" else "交谈"
-	elif id=="chest": action="打开"
+	elif id in ["chest","garden_storage"]: action="打开"
+	elif id in ["commission_board","north_board"]: action="查看"
+	elif id=="well": action="补充灌溉用水"
+	elif id in ["home","mill_entry"]: action="进入"
+	elif id.begins_with("house_"):
+		var access := house_access(int(id.trim_prefix("house_")))
+		action="进入" if access.has("room") else ("查看（已打烊）" if access.has("closed") else "查看门前")
 	elif id=="roster" or id=="letter": action="查看"
 	elif id.begins_with("field_herb_") or id.begins_with("herb_"): action="采集"
 	elif id in ["bed","army_bed"]: action="休息"
 	elif id.begins_with("farm_"): action="耕作"
-	elif id in ["gate","return_gate","wall","village","barracks_entry","barracks_exit","exit","home"]: action="前往"
+	elif id in ["station_entry", "station_exit"]: action="前往"
+	elif id in ["station_ledger", "station_mark"]: action="调查"
+	elif id.begins_with("stall_"):
+		if not Market.open(self): return "F 查看四季租摊簿 · 北市 07:00–18:00"
+		return "F 选购 · " + Market.title(self,id)
+	elif id.begins_with("fish_"): action="垂钓"
+	elif id == "leisure_archery" or id.begins_with("leisure_cuju"): action="练习"
+	elif id.begins_with("leisure_"): action="查看"
+	elif id in ["gate","return_gate","road_to_field","field_to_road","field_to_deep","deep_to_field","wall","village","barracks_entry","barracks_exit","exit"]: action="前往"
 	return "F %s · %s%s" % [action,a.name,"  [Tab切换目标]" if nearby_targets().size()>1 else ""]
 
 func pointer_over_ui() -> bool:
@@ -631,7 +872,12 @@ func _input(event: InputEvent) -> void:
 			return
 
 func _unhandled_input(event: InputEvent) -> void:
-	if weekly.active: return
+	if weekly.active or transition: return
+	if modal.visible and boss_back.is_valid():
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+			boss_back.call()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			if dialogue_panel.visible and name_label.text in ["休息至次日","夜间休息","营房休息"]:
@@ -673,14 +919,20 @@ func current_weapon_name() -> String:
 	return held if int(inventory.get(held,0))>0 and CraftCatalog.WEAPONS.has(held) else ""
 
 func current_weapon() -> Dictionary:
-	return CraftCatalog.WEAPONS.get(current_weapon_name(),{"kind":"徒手","attack":4,"duration":0.6,"crit":0.0,"pierce":0.0,"reach":45,"cone":0.5,"combo":1})
+	return CraftCatalog.WEAPONS.get(current_weapon_name(),UNARMED_SWING)
 
 func wield(item: String) -> void:
 	if not CraftCatalog.WEAPONS.has(item) or int(inventory.get(item,0))<=0: return
 	flags["held_weapon"]=item
 	var at: int=quickbar.find(item)
-	if at>=0: quickbar_index=at
-	elif CraftCatalog.WEAPONS.has(str(quickbar[quickbar_index])): assign_quickbar(quickbar_index,item)
+	if at>=0:
+		quickbar_index=at
+	else:
+		# Equipping from the bag must also put the weapon into the active hand.
+		var empty_slot := quickbar.find("")
+		if empty_slot >= 0 and not CraftCatalog.WEAPONS.has(str(quickbar[quickbar_index])):
+			quickbar_index = empty_slot
+		assign_quickbar(quickbar_index, item)
 	recalculate_stats()
 	toast("已持用："+item)
 	mark_dirty()
@@ -690,22 +942,34 @@ func start_attack() -> void:
 	if attack_release_required and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): attack_release_required=false
 	if pointer_over_ui() or attack_release_required: return
 	if transition or dialogue_panel.visible or modal.visible: return
+	var selected: String = str(quickbar[quickbar_index])
+	if int(inventory.get(selected, 0)) <= 0:
+		selected = ""
+	var action: Dictionary = UNARMED_SWING if selected.is_empty() else CraftCatalog.WEAPONS.get(selected, TOOL_SWINGS.get(selected, {}))
+	if action.is_empty():
+		attack_buffer = 0
+		attack_release_required = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		return
 	if attack_time>0 or attack_recovery>0:
-		if attack_time+attack_recovery<0.18: attack_buffer=0.2
+		if selected == swing_item and attack_time+attack_recovery<0.18: attack_buffer=0.2
 		return
 	attack_previous_progress=-1.0
-	swing_weapon=current_weapon().duplicate()
-	combo=combo%int(swing_weapon.combo)+1 if combo_window>0 else 1
+	combo=combo%int(action.get("combo",1))+1 if combo_window>0 and selected==swing_item else 1
+	swing_item=selected
+	swing_weapon=action.duplicate()
 	attack_duration=float(swing_weapon.duration)
 	combo_window=attack_duration+0.38
 	attack_time=attack_duration
 	attack_buffer=0
-	swing_power=int(swing_weapon.attack)+2*(level-1)+int(equipment.stats().attack)
-	energy=maxf(0,energy-0.5)
-	facing=(get_global_mouse_position()+camera_offset-player).normalized()
-	if facing==Vector2.ZERO: facing=Vector2.DOWN
-	combat.begin_swing()
-	play_sound("sword")
+	actual_walk=false
+	swing_power=0
+	if not bool(swing_weapon.get("tool_only", false)):
+		swing_power=int(swing_weapon.attack)+2*(level-1)+int(equipment.stats().attack)
+		energy=maxf(0,energy-0.5)
+		combat.begin_swing()
+		play_sound("sword")
+	# 攻击沿角色当前朝向；伤害锥与四向动画使用同一个方向。
+	facing=[Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT,Vector2.UP][actor_visual.direction(facing)]
 
 func grant_enlistment_gear() -> void:
 	if flags.get("enlistment_gear",false): return
@@ -719,6 +983,27 @@ func grant_enlistment_gear() -> void:
 	flags["held_weapon"]="军用旧铁剑"
 	if int(inventory.get("军用旧铁剑",0))>0: assign_quickbar(0,"军用旧铁剑")
 	recalculate_stats()
+
+func migrate_legacy_spears() -> void:
+	var names: Dictionary = CraftCatalog.LEGACY_SPEARS.duplicate()
+	for old in CraftCatalog.LEGACY_SPEARS:
+		names["制作书·" + old] = "制作书·" + CraftCatalog.LEGACY_SPEARS[old]
+	for data in [inventory, flags.get("storage", {}), flags.get("pending_items", {})]:
+		for old in names:
+			if data.has(old):
+				var spear: String = names[old]
+				data[spear] = int(data.get(spear, 0)) + int(data[old])
+				data.erase(old)
+	var held_name: String = flags.get("held_weapon", "")
+	if names.has(held_name):
+		flags["held_weapon"] = names[held_name]
+	if flags.has("quickbar"):
+		for i in range(flags.quickbar.size()):
+			var item: String = flags.quickbar[i]
+			flags.quickbar[i] = names.get(item, item)
+	for cell in flags.get("bag_stacks", []):
+		if cell is Dictionary and names.has(cell.get("key", "")):
+			cell.key = names[cell.key]
 
 func migrate_craft_save() -> void:
 	for data in [inventory,flags.get("storage",{})]:
@@ -760,19 +1045,19 @@ func gain_experience(amount: int) -> void:
 
 func use_potion() -> bool:
 	if int(inventory.get("回血药水",0))<=0: toast("没有回血药水"); return false
-	if potion_cooldown>0: toast("药水冷却中，还需 %d 秒" % int(ceil(potion_cooldown))); return false
-	if hp>=max_hp: toast("生命已满，不消耗药水"); return false
+	if potion_cooldown>0: toast("药水暂不可用"); return false
+	if hp>=max_hp: toast("生命已满"); return false
 	inventory["回血药水"]=int(inventory["回血药水"])-1
 	hp=mini(max_hp,hp+int(ceil(max_hp*0.35)))
 	potion_cooldown=30.0
 	play_sound("craft")
-	toast("恢复35%生命")
+	toast("已饮用回血药水")
 	update_hud()
 	mark_dirty()
 	return true
 
 func take_damage(amount: int,source: Vector2) -> void:
-	if invulnerability>0 or hp<=0 or scene_id!="field": return
+	if invulnerability>0 or hp<=0 or scene_id not in frontier.COMBAT_MAPS: return
 	amount=maxi(1,int(round(float(amount)*100.0/(100.0+defense))))
 	cancel_eating()
 	hp=maxi(0,hp-amount)
@@ -795,6 +1080,16 @@ func advance_calendar() -> void:
 func rest() -> void:
 	life.sleep(self)
 
+func update_bearing() -> void:
+	var active:=not guide_pin.is_empty() and scene_id=="village"
+	if bearing.visible!=active:
+		bearing.visible=active
+		bearing.get_parent().get_parent().call_deferred("reset_size")
+	if not active: return
+	var diff: Vector2=guide_pin.at*world_layout.SCALE-player
+	var direction: String=["东","东南","南","西南","西","西北","北","东北"][posmod(roundi(diff.angle()*4.0/PI),8)]
+	bearing.text="旗标   %s   ·   %s" % [guide_pin.title,"已到附近" if diff.length()<64 else direction+"方"]
+
 func show_dialog(lines: Array, callback: Callable = Callable()) -> void:
 	attack_release_required=true
 	attack_buffer=0
@@ -805,10 +1100,10 @@ func show_dialog(lines: Array, callback: Callable = Callable()) -> void:
 	refresh_dialog()
 
 func refresh_dialog() -> void:
-	name_label.text = str(dialog_lines[dialog_index][0])
-	dialogue_text.text = str(dialog_lines[dialog_index][1])
+	dialogue_view.present(str(dialog_lines[dialog_index][0]),str(dialog_lines[dialog_index][1]))
 
 func next_dialog() -> void:
+	if dialogue_view.turn_page(): return
 	dialog_index += 1
 	if dialog_index >= dialog_lines.size():
 		dialogue_panel.hide()
@@ -869,9 +1164,11 @@ func bond(id: String) -> void:
 		relationships.change(id,relationships.FIRST_GAIN,self)
 
 func change_scene(target: String, spawn: Vector2) -> void:
-	if life.waking: return
-	if target=="field" and time_minutes>=120 and time_minutes<360: toast("凌晨两点后禁止出关"); return
-	if scene_id=="field": life.reset_survivors(self)
+	if life.waking or transition: return
+	if scene_id == "wall" and target == "desert_road" and time_minutes>=120 and time_minutes<360: toast("凌晨两点后禁止出关"); return
+	if scene_id in frontier.COMBAT_MAPS: life.reset_survivors(self, scene_id)
+	combat.effects.clear()
+	combat.numbers.clear()
 	cancel_eating()
 	transition = true
 	var cover := ColorRect.new()
@@ -894,12 +1191,37 @@ func change_scene(target: String, spawn: Vector2) -> void:
 
 func interact(id: String) -> void:
 	if life.waking: return
-	if id=="clinic_exit": change_scene("village",Vector2(2130,1410)*world_layout.SCALE); return
+	if id == "station_entry" and scene_id == "desert_road":
+		change_scene("road_station", frontier.STATION_SPAWN)
+		return
+	if id == "station_exit" and scene_id == "road_station":
+		change_scene("desert_road", frontier.STATION_DOOR + Vector2(0, 32))
+		return
+	if id == "clinic_exit":
+		change_scene("village", world_layout.door(int(npc_life.PEOPLE.doctor.house)) + Vector2(0, 30))
+		return
 	if id=="clinic_bed": show_dialog([["夜间休息","下午16:00起可在医馆床铺休息，恢复10%生命、精力回满。F确认，Esc取消。"]],func(): rest()); return
-	if id=="clinic_treatment": life.treatment(self,"doctor"); return
+	if id == "clinic_treatment":
+		if npc_life.waiting_for_task("doctor", step) or (npc_life.working("doctor", time_minutes) and not inventory.has("《草药大全》")):
+			interact("doctor")
+		else:
+			life.treatment(self, "doctor")
+		return
 	if id=="garden_storage": show_chest(); return
 	if id=="mill_entry": change_scene("mill",Vector2(640,580)); return
-	if id=="commission_board": commissions.show(self); return
+	if id in ["commission_board","north_board"]: commissions.show(self); return
+	if scene_id=="village" and id.begins_with("stall_"):
+		if not Market.open(self):
+			Market.show_roster(self,id)
+			return
+		var reason := Market.service_error(self,id)
+		if reason.is_empty(): commerce.show(self,id)
+		else: toast(reason)
+		return
+	if id.begins_with("fish_"):
+		preload("res://village_fishing.gd").open(self,int(id.trim_prefix("fish_")))
+		return
+	if scene_id=="village" and id.begins_with("leisure_"): world_layout.leisure.describe(self,id); return
 	if gifting.offer(id,self): return
 	if story_events.side_talk(id,self): update_hud(); return
 	if story_events.interact(id,self): update_hud(); return
@@ -935,14 +1257,21 @@ func interact(id: String) -> void:
 		return
 	if id.begins_with("house_"):
 		var house_index: int=int(id.trim_prefix("house_"))
-		for owner in npc_life.PEOPLE:
-			if int(npc_life.PEOPLE[owner].get("house",-1))==house_index:
-				if npc_life.working(owner,time_minutes): change_scene("clinic" if owner=="doctor" else "home_"+owner,Vector2(640,580))
-				else: show_dialog([["已打烊",npc_life.PEOPLE[owner].name+"已经下班，住处暂不接待。请在工作时间或村中碰面时交谈，按J查看作息。"]])
-				return
+		var access := house_access(house_index)
+		if access.has("room"):
+			change_scene(access.room, Interiors.entry(access.room))
+			return
+		if access.has("closed"):
+			show_dialog([["已打烊",access.closed+"已经下班，住处暂不接待。请在工作时间或村中碰面时交谈，按J查看作息。"]])
+			return
 		var house: Array=HOUSE_DATA[house_index]
 		show_dialog([[str(house[0]),"门前留着生活的痕迹。此住处的室内与人物事件尚未开放。"]])
 		return
+	if id.begins_with("room_item_"):
+		for exhibit in interiors.room.get("exhibits", []):
+			if exhibit.id == id:
+				show_dialog([[exhibit.name, exhibit.detail]])
+				return
 	if id.begins_with("herb_"):
 		var index := int(id.trim_prefix("herb_"))
 		plants[index].taken = true
@@ -963,19 +1292,25 @@ func interact(id: String) -> void:
 			if npc_life.live.farmer.scene=="mill" and npc_life.service_open("farmer",self): cooking.show_mill(self)
 			else: show_dialog([["磨面告示","周满仓上午十点起磨面，下午四点半收工，营业时间内不再午休。清早可在公共农田找到他。"]])
 		"resident_exit":
-			var owner: String=scene_id.trim_prefix("home_")
-			change_scene("village",world_layout.door(int(npc_life.PEOPLE[owner].house))+Vector2(0,30))
-		"mill_exit": change_scene("village",cooking.MILL_POS+Vector2(30,30))
+			var owner := scene_id.trim_prefix("home_")
+			var index := int(npc_life.PEOPLE.get(owner, {}).get("house", -1))
+			for workshop in Interiors.WORKSHOPS:
+				if Interiors.WORKSHOPS[workshop].id == owner:
+					index = workshop
+					break
+			if index >= 0:
+				change_scene("village", world_layout.door(index) + Vector2(0, 30))
+		"mill_exit": change_scene("village",cooking.MILL_RETURN)
 		"chest": play_sound("open"); show_chest()
 		"letter": read_letter()
-		"bed": show_dialog([["夜间休息","下午16:00起可睡到次日06:00，恢复10%生命上限、精力回满。\n药水冷却不会因睡觉清除。F确认，Esc取消。"]],func(): rest())
-		"exit": change_scene("village",Vector2(356,370)*world_layout.SCALE)
-		"home": change_scene("home",Vector2(660,580))
+		"bed": show_dialog([["夜间休息","休息到清晨？\nF 确认 · Esc 取消"]],func(): rest())
+		"exit": change_scene("village",world_layout.HOME_RETURN)
+		"home": change_scene("home", Interiors.entry("home"))
 		"wall":
 			if step < 7: show_dialog([["陆承安", "先把村里的事情办妥，再去长城报名。"]])
 			else: change_scene("wall",Vector2(200,825))
 		"village": change_scene("village",VILLAGE_GATE_RETURN)
-		"south_gate": show_dialog([["村庄南门","村外官道通往后续区域，目前暂未开放。"]])
+		"south_gate": show_dialog([["南边旱谷","村外官道通往后续区域，目前暂未开放。"]])
 		"well": farming.water=12; toast("灌溉用水已补满：12份"); mark_dirty()
 		"west": show_dialog([["西行官道", "道路伸向汉泉驿与更远的平戎镇。\n当前开局版本尚未开放西行区域。"]])
 		"elder":
@@ -1005,7 +1340,7 @@ func interact(id: String) -> void:
 			if step == 7:
 				show_dialog([["裴肃", "陆承安。田村长已经托人问过几次你的事了。"], ["陆承安", "我要加入搜寻队，寻找失踪的村民。"], ["裴肃", "留下靠的不是决心。这件破旧铁甲和旧铁剑交给你。先找韩守义，学会出关的规矩。\n这里人少，每个人都得知道自己在做什么。"]],func(): grant_enlistment_gear(); advance(7); mark_dirty())
 			elif step == 10:
-				show_dialog([["裴肃", "从今天起，你是东沙关驻军的一员。这是你的军籍腰牌。"], ["韩守义", "下一趟巡防，我带路，你记路。出门前数一次人，回来前再数一次。"], ["陆承安", "名单上那些名字，我想一个个找回来。"], ["开局篇 · 完成", "你已完成参军前的准备与入营。\n1.2 搜寻：向裴肃领取正式巡防任务。也可继续采集、合成与交谈。\n\n当前可从长城关门出关练习战斗。技能与闪避仍未开放。"]],func(): inventory["军籍腰牌"]=1; advance(10))
+				show_dialog([["裴肃", "从今天起，你是东沙关驻军的一员。这是你的军籍腰牌。"], ["韩守义", "下一趟巡防按旧图走。我在关里等你报数。出门前数一次人，回来前再数一次。"], ["陆承安", "名单上那些名字，我想一个个找回来。"], ["开局篇 · 完成", "你已完成参军前的准备与入营。\n1.2 搜寻：向裴肃领取正式巡防任务。也可继续采集、合成与交谈。\n\n当前可从长城关门出关练习战斗。技能与闪避仍未开放。"]],func(): inventory["军籍腰牌"]=1; advance(10))
 			else: show_dialog([["裴肃", "先把分内的事做扎实。搜寻路线要核实，补给也得有人照管。"]])
 		"scout":
 			bond(id)
@@ -1013,7 +1348,7 @@ func interact(id: String) -> void:
 				if flags.get("training_active",false): show_dialog([["韩守义","别急。压低身子是冲撞的前兆，绕到侧面。已完成 %d / 3。" % int(flags.get("training_kills",0))]])
 				else:
 					if not recruitment.ready(self): recruitment.show_gear_guide(self)
-					else: show_dialog([["韩守义","只清靠近关门的三只，别往深处追。我带路，你跟紧。第一只先练出刀，另外两只，等你站稳了再说。"],["韩守义","左键攻击，鼠标定方向。缺血按1喝药；没把握，退到我身边。我备了包扎用的药。"]],func(): frontier.begin_training(self))
+					else: show_dialog([["韩守义","只清靠近关门的三只，别往深处追。我在关里值守。第一只先练出刀，另外两只等站稳了再打。"],["韩守义","面向敌人再按左键。看到蓄力就往侧面让。缺血按1喝药，撑不住就沿原路回关。"]],func(): frontier.begin_training(self))
 			elif not ambient_event(id): show_dialog([["韩守义","出门前数一次人，回来再数一次。认路和记人，都比抢着出刀要紧。"]])
 		"soldier":
 			bond(id)
@@ -1021,18 +1356,28 @@ func interact(id: String) -> void:
 		"medic":
 			bond(id)
 			show_dialog([["孙怀济", "我是军医，也管军需。药别乱喝，领了什么要登记。"], ["孙怀济", "许先生教过你？她是我师姐。她说先救眼前的人，我就记着。\n老韩的药包总少一份，不是他自己用了，都是留给别人。"], ["陆承安","那你的饭呢？都凉了。"], ["孙怀济","凉了能热。回来了先报平安，再来看名单，别让等你的人再数一遍。"]],func(): flags["medic_talk"]=true; check_members())
-		"dummy": toast("训练已改为跟随韩守义出关实战")
+		"dummy": toast("出关前先找韩守义领取实战任务")
 		"roster": recruitment.show_roster(self)
 		"return_gate":
 			if flags.get("training_done",false) and int(flags.get("search_stage",0))==0: flags["escort_return"]=false
 			change_scene("wall",Vector2(1830,825))
+		"road_to_field": change_scene("field", frontier.FIELD_ARRIVAL)
+		"field_to_road": change_scene("desert_road", frontier.ROAD_EAST - Vector2(125, 0))
+		"field_to_deep":
+			if flags.get("training_active", false) or step < 11:
+				show_dialog([["韩守义", "先完成关口的训练和报到，再往深处走。"]])
+			else:
+				change_scene("desert_deep", frontier.DEEP_WEST + Vector2(125, 0))
+		"deep_to_field": change_scene("field", frontier.FIELD_EAST - Vector2(125, 0))
+		"field_mine": show_dialog([["矿洞入口","洞口还有旧支架。等探清里面的情况，再进去开采。"]])
+		"field_south": show_dialog([["南侧岔口","沙路穿过岩缝，往南还有一段路。等探清前面再走。"]])
 		"gate":
-			if step==8 and flags.get("training_active",false): change_scene("field",Vector2(550,805))
+			if step==8 and flags.get("training_active",false): change_scene("desert_road", frontier.ROAD_WEST + Vector2(125, 0))
 			elif step<11: show_dialog([["裴肃","先找韩守义，由他带你出关训练。"]])
-			else: change_scene("field",Vector2(550,805))
+			else: change_scene("desert_road", frontier.ROAD_WEST + Vector2(125, 0))
 		"barracks_entry": change_scene("barracks",Vector2(990,350))
-		"barracks_exit": change_scene("wall",Vector2(870,1380))
-		"army_bed": show_dialog([["营房休息","下午16:00起可睡到次日06:00，恢复10%生命、精力回满，不清除食物或药水冷却。F确认；Esc取消。"]],func(): rest())
+		"barracks_exit": change_scene("wall",frontier.Yard.BARRACKS_RETURN)
+		"army_bed": show_dialog([["营房休息","休息到清晨？\nF 确认 · Esc 取消"]],func(): rest())
 		"army_meal": show_dialog([["石大川","刚出关？坐这儿。我第一回回来，连筷子都拿不稳。"],["孙怀济","先洗手再吃。药放在饭桌上，谁也别碰错了。"],["陆承安","这张桌子不大，每个人却都给我留了位置。"]])
 
 func check_members() -> void:
@@ -1040,14 +1385,22 @@ func check_members() -> void:
 		if int(flags.get("recruit_flow",0))>=1 and (not flags.get("training_returned",false) or not flags.get("roster_intro_seen",false)): update_hud(); mark_dirty(); return
 		advance(9)
 
+func show_boss_hall() -> void:
+	BossHall.open(self)
+
+func leave_boss_hall() -> void:
+	if boss_only: get_tree().quit()
+	else: show_menu()
+
 func clear_modal(title: String) -> void:
-	modal.add_theme_stylebox_override("panel",panel_style("e0e5cdfc"))
+	boss_back=Callable()
+	modal.add_theme_stylebox_override("panel",Wood.frame())
 	for c in modal_body.get_children():
 		modal_body.remove_child(c)
 		c.queue_free()
 	modal.position=Vector2(300,100)
 	modal.size=Vector2(680,620)
-	modal_body.add_child(label(title,28,"72572f"))
+	modal_body.add_child(label(title,26,"6e3216"))
 	attack_release_required=true
 	attack_buffer=0
 	modal.show()
@@ -1114,7 +1467,8 @@ func show_chest() -> void:
 	inventory_ui.show_chest(self)
 
 func read_letter() -> void:
-	show_dialog([["父母的遗书 · 剧情草稿", "承安：\n家中的东西都收在旧箱里。往后无论走多远，记得好好吃饭，照顾自己。\n我们盼你平安，也盼你能做自己认定的事。"], ["陆承安", "父亲陆怀朴，母亲沈宜宁。\n信纸已经泛黄，折痕处被仔细补过。里面的话，我早已记得。\n\n〔遗书正文为可替换草稿，未作为最终设定。〕"]],func(): flags["letter_read"]=true; check_home(); mark_dirty())
+	# 遗书正文暂为剧情草稿，供后续定稿。
+	show_dialog([["父母的遗书", "承安：\n家中的东西都收在旧箱里。往后无论走多远，记得好好吃饭，照顾自己。\n我们盼你平安，也盼你能做自己认定的事。"], ["陆承安", "父亲陆怀朴，母亲沈宜宁。\n信纸已经泛黄，折痕处被仔细补过。里面的话，我早已记得。"]],func(): flags["letter_read"]=true; check_home(); mark_dirty())
 
 func check_home() -> void:
 	if flags.get("chest_taken",false) and flags.get("letter_read",false): advance(0)
@@ -1138,6 +1492,8 @@ func swap_bag_order(first: String,second: String) -> void:
 	show_inventory()
 
 func item_description(key: String) -> String:
+	if commerce.SELL.has(key) and key!="沙麦": return "沙河鲜鱼 · 康裕收购价 %d 文"%commerce.SELL[key]+(" · 可制河鲜饼" if key=="银沙鲫" else "")
+	if key=="河鲜饼": return "鲜鱼裹面烙熟，恢复 40 点精力。"
 	if key in ["白银","黄金"]: return "珍贵金属材料，供后续制作饰品使用；当前保留，不设置饰品配方。"
 	if key.ends_with("模具"): return "饰品制作模具，后续制作一件饰品消耗一个。"
 	if key.begins_with("通用") and key.ends_with("制作书"): return "皮革饰品一次性制作书，每制作一件消耗一本。"
@@ -1152,28 +1508,22 @@ func item_description(key: String) -> String:
 	if not uses.is_empty(): return "制作材料，用于："+"、".join(uses.slice(0,4))+("等" if uses.size()>4 else "")
 	match key:
 		"沙麦": return "可出售，或到周家磨坊付费磨成面粉。"
-		"馒头": return "进食0.8秒，受伤打断不消耗 · 恢复20精力 · 无冷却 · 按2食用 · 不直接回血。"
-		"面条": return "进食0.8秒，受伤打断不消耗 · 恢复45精力 · 无冷却 · 按3食用 · 不直接回血。"
-		"锄头": return "开垦家中院内12块农田 · 随身携带后在地块按F。"
+		"馒头": return "恢复20精力。"
+		"面条": return "恢复45精力。"
+		"锄头": return "开垦家中院内15块农田 · 随身携带后在地块按F。"
 		"斧子": return "砍伐用工具 · 无耐久。伐木功能尚未开放。"
 		"镐子": return "开采用工具 · 无耐久。采矿功能尚未开放。"
 		"基础草药": return "长城外偶尔能找到，主要靠种植，可合成回血药水。"
-		"草药饼": return "进食0.8秒，受伤打断不消耗 · 恢复30精力 · 无冷却 · 不直接回血。"
+		"草药饼": return "恢复30精力。"
 		"面粉": return "沙麦在公共农田旁的周家磨坊加工，每份支付1文。"
-		"回血药水": return "恢复35%生命 · 按1使用 · 冷却30秒，满血不消耗。"
+		"回血药水": return "恢复35%生命。"
 		"初始种子": return "沙麦种子 · 已开垦农田按F播种，浇水生长3天后收获。"
 		"军籍腰牌": return "东沙关驻军身份凭证。"
 	return "可保存到家中储物箱。"
 
 func show_village_map() -> void:
-	clear_modal("东沙村 · 地图")
-	var overview=load("res://village_map.gd").new()
-	overview.picture=scene_art.get("village_large")
-	overview.marker=player if scene_id=="village" else Vector2(356,370)*world_layout.SCALE
-	overview.text_font=font
-	modal_body.add_child(overview)
-	modal_body.add_child(label("浅色圆点为位置；南门入村，东侧长城出关。",14))
-	modal_body.add_child(button("关闭",func(): modal.hide()))
+	var guide=preload("res://travel_book.gd")
+	guide.open(self,guide.VILLAGE if guide.Places.region(scene_id)=="village" else guide.ROUTES)
 
 func show_market() -> void:
 	commerce.show(self)
@@ -1183,10 +1533,30 @@ func show_people() -> void:
 
 func show_menu() -> void:
 	if life.waking or weekly.active: return
-	inventory_ui.prepare(self,"东沙旧事 · 暂停")
-	modal_body.add_child(game_options.small(self,"设置",func(): game_options.show(self)))
-	modal_body.add_child(game_options.small(self,"手动存档",func():
-		if save_game(): toast("旅程已保存")))
+	clear_modal("暂停")
+	var page:=Wood.board(self,Vector2(704,488),"暂 歇 片 刻")
+	var place:=label(location_label.text,21)
+	Wood.place(page,place,Rect2(24,62,360,38))
+	var stamp:=label(clock_label.text+"   ·   "+coins_label.text,16,"86421d")
+	Wood.place(page,stamp,Rect2(24,103,360,34))
+	var goal:=label(objective.text,17)
+	goal.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	goal.add_theme_constant_override("line_spacing",3)
+	Wood.place(page,goal,Rect2(24,150,356,131))
+	var resume:=button("继续游戏",modal.hide)
+	Wood.button(resume,"primary")
+	Wood.place(page,resume,Rect2(412,62,230,56))
+	var save_button:=button("手动存档",func():
+		if save_game(): toast("旅程已保存"))
+	Wood.place(page,save_button,Rect2(412,132,230,56))
+	Wood.place(page,button("设置",func(): game_options.show(self)),Rect2(412,202,230,56))
+	var links:=[["行囊  I",show_inventory],["舆图  M",show_village_map],["人物  J",show_people],["任务  K",func(): story_events.show_journal(self)]]
+	for i in range(links.size()):
+		var b:=button(links[i][0],links[i][1])
+		Wood.place(page,b,Rect2(24+158*i,303,144,54))
+	var hall:=button("首领挑战   ·   试战与图鉴",show_boss_hall)
+	Wood.button(hall,"primary")
+	Wood.place(page,hall,Rect2(24,371,618,54))
 
 func mark_dirty() -> bool:
 	return true
@@ -1201,7 +1571,7 @@ func save_game() -> bool:
 	flags["quickbar_index"]=quickbar_index
 	var f := FileAccess.open(SAVE,FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"version":14,"equipment":equipment.worn,"farming":farming.snapshot(),"map_revision":4,"combat":combat.snapshot(),"hp":hp,"level":level,"xp":xp,"coins":coins,"energy":energy,"food_cooldown":food_cooldown,"regen_timer":regen_timer,"npc_life":npc_life.snapshot(),"time_minutes":time_minutes,"potion_cooldown":potion_cooldown,"scene":scene_id,"player":[player.x,player.y],"step":step,"inventory":inventory,"flags":flags,"hearts":hearts,"plants":plants,"strikes":strikes}))
+		f.store_string(JSON.stringify({"version":14,"equipment":equipment.worn,"farming":farming.snapshot(),"map_revision":9,"combat":combat.snapshot(),"hp":hp,"level":level,"xp":xp,"coins":coins,"energy":energy,"food_cooldown":food_cooldown,"regen_timer":regen_timer,"npc_life":npc_life.snapshot(),"time_minutes":time_minutes,"potion_cooldown":potion_cooldown,"scene":scene_id,"player":[player.x,player.y],"step":step,"inventory":inventory,"flags":flags,"hearts":hearts,"plants":plants,"strikes":strikes}))
 
 		f.flush()
 		if f.get_error()==OK: return true
@@ -1216,12 +1586,14 @@ func load_game() -> void:
 	if not value is Dictionary: toast("存档无法读取"); return
 	gifting.cancel(); gifting.bypass_npc=""; relationships.cancel_question()
 	modal.hide(); dialogue_panel.hide(); dialog_callback=Callable()
+	guide_pin.clear()
 	attack_buffer=0; attack_release_required=true; interaction_target=""; hurt_flash=0
 	inventory_ui.selected=""; inventory_ui.selected_stack=-1; inventory_ui.selected_hot=-1
 	scene_id = value.get("scene","home")
 	step = clampi(int(value.get("step",0)),0,OBJECTIVES.size())
 	inventory = value.get("inventory",{})
 	flags = value.get("flags",{})
+	migrate_legacy_spears()
 	quickbar_index=clampi(int(flags.get("quickbar_index",0)),0,5)
 	ensure_quickbar()
 	sound_enabled=bool(flags.get("sound_enabled",true))
@@ -1253,8 +1625,14 @@ func load_game() -> void:
 	time_minutes=clampf(float(value.get("time_minutes",360)),0,1439.99)
 	migrate_craft_save()
 	recalculate_stats()
-	combat.restore(value.get("combat",{}))
-	if int(value.get("map_revision",0))<3:
+	combat.restore(value.get("combat",{}),bool(flags.get("training_active",false)))
+	var map_revision := int(value.get("map_revision", 0))
+	for enemy in combat.enemies:
+		if enemy.has("warrant_uid"):
+			enemy.home = commissions.warrant_position(combat.species(enemy))
+		if map_revision < 6 and not flags.get("training_active", false):
+			enemy.pos = enemy.home
+	if map_revision<3:
 		for enemy in combat.enemies: enemy.pos=enemy.home
 		for i in range(combat.loot.size()): combat.loot[i].pos=Vector2(900+i*30,850)
 	farming.restore(value.get("farming",{}))
@@ -1266,21 +1644,35 @@ func load_game() -> void:
 	attack_time=0
 	invulnerability=0.8
 	player = Vector2(value.player[0],value.player[1])
+	if scene_id == "desert_road" and map_revision < 7:
+		player.x = lerpf(frontier.ROAD_WEST.x, frontier.ROAD_EAST.x, clampf(inverse_lerp(frontier.ROAD_WEST.x, frontier.OLD_ROAD_LENGTH - 110.0, player.x), 0.0, 1.0))
+		if frontier.STATION_BASE.grow(9.0).has_point(player): player.y = frontier.STATION_DOOR.y
+	if map_revision < 6:
+		if scene_id == "field" and player.x > 1350.0 and step >= 11 and not flags.get("training_active", false):
+			scene_id = "desert_deep"
+			player = frontier.DEEP_WEST + Vector2(125, 0)
+		for drop in combat.loot:
+			if map_revision >= 3 and drop.pos.x > 1350.0:
+				drop.scene = "desert_deep"
+				drop.pos = Vector2(1120, 1080) + (drop.pos - Vector2(1350, 850)) * 1.35
+
 	if scene_id=="village" and int(value.get("map_revision",0))<4: player*=world_layout.SCALE
 	reconcile()
+	npc_life.restore_indoor_posts(self)
 	setup_scene()
-	if scene_id == "home": player = Vector2(680,510)
-	elif scene_id.begins_with("home_") and not npc_life.working(scene_id.trim_prefix("home_"),time_minutes):
+	if scene_id == "home" and interiors.room.is_empty(): player = Vector2(680,510)
+	elif scene_id.begins_with("home_") and npc_life.PEOPLE.has(scene_id.trim_prefix("home_")) and not npc_life.working(scene_id.trim_prefix("home_"),time_minutes) and not npc_life.waiting_for_task(scene_id.trim_prefix("home_"), step):
 		var owner: String=scene_id.trim_prefix("home_")
 		scene_id="village"
 		player=world_layout.door(int(npc_life.PEOPLE[owner].house))+Vector2(0,30)
 		setup_scene()
 	elif scene_id == "village":
-		if int(value.get("map_revision",0))<2: player=Vector2(356,370)*world_layout.SCALE
-		elif blocked(player): player=Vector2(1440,1850)*world_layout.SCALE
-	if scene_id in ["wall","field","barracks"]:
-		if int(value.get("map_revision",0))<3 or blocked(player) or not movement_bounds().has_point(player):
-			player={"wall":Vector2(200,825),"field":Vector2(550,805),"barracks":Vector2(990,350)}[scene_id]
+		if map_revision<2 or (map_revision<9 and (Rect2(145,320,470,350).has_point(player/world_layout.SCALE) or Rect2(-405,125,620,480).has_point(player/world_layout.SCALE))):
+			player=world_layout.HOME_RETURN
+		elif blocked(player) or not movement_bounds().has_point(player): player=world_layout.PLAZA.get_center()*world_layout.SCALE
+	if frontier.SIZES.has(scene_id):
+		if map_revision < 3 or blocked(player) or not movement_bounds().has_point(player):
+			player={"wall":Vector2(200,825),"field":frontier.FIELD_ARRIVAL,"desert_road":frontier.ROAD_WEST + Vector2(125, 0),"desert_deep":frontier.DEEP_WEST + Vector2(125, 0),"barracks":Vector2(990,350),"road_station":frontier.STATION_SPAWN}[scene_id]
 	if flags.get("training_active",false):
 		recruitment.configure_training(self,false)
 	update_camera(true)
@@ -1367,9 +1759,6 @@ func draw_sword_at(hand: Vector2, angle: float, progress: float, trail: PackedVe
 		draw_line(Vector2(-5, 0), Vector2(40, 0), Color("79583b"), 7, true)
 		draw_rect(Rect2(33, -16, 23, 32), Color("a5b7ae"))
 		draw_rect(Rect2(36, -13, 17, 7), Color("dbe3c9"))
-	elif kind == "镰刀":
-		draw_line(Vector2(-5, 0), Vector2(78, 0), Color("79583b"), 6, true)
-		draw_colored_polygon(PackedVector2Array([Vector2(78, 3), Vector2(83, -15), Vector2(64, -38), Vector2(40, -44), Vector2(58, -29), Vector2(72, -11)]), Color("d3e1d5"))
 	else:
 		draw_rect(Rect2(-4, -3, 15, 6), Color("6b4b32"))
 		draw_rect(Rect2(7, -9, 4, 18), Color("e1bd72"))
@@ -1516,28 +1905,50 @@ func draw_legacy_map() -> void:
 		text_at(Vector2(956,610),"演武场",20,Color("68583d"))
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
+	interiors.draw_atmosphere(self, elapsed)
 	if scene_id=="village": farming.draw_world(self,self)
 	story_events.draw(self)
-	if scene_id=="field": combat.draw_world(self,self)
+	if scene_id in frontier.COMBAT_MAPS: combat.draw_world(self,self)
 	var ordered: Array=[{"kind":"hero","y":player.y}]
+	if scene_id=="wall":
+		for prop in frontier.Yard.PROPS:
+			ordered.append({"kind":"camp_prop","y":prop[1].y,"data":prop})
+	if scene_id in frontier.COMBAT_MAPS:
+		for enemy in combat.enemies:
+			if int(enemy.hp) > 0 and combat.present(enemy, scene_id):
+				ordered.append({"kind": "enemy", "y": enemy.pos.y, "data": enemy})
+		for rock in frontier.valley_rocks:
+			ordered.append({"kind": "valley_rock", "y": rock.end.y, "data": rock})
+		for decor in world_layout.frontier_art.DESERT_DECOR.get(scene_id, []):
+			ordered.append({"kind": "desert_decor", "y": decor[1].y, "data": decor})
+	for layer in interiors.room.get("furniture", []):
+		ordered.append({"kind": "room_prop", "y": layer.sort, "data": layer})
 	for a in actors:
 		if npc_life.PEOPLE.has(a.id): ordered.append({"kind":"npc","y":a.pos.y,"actor":a})
+		elif str(a.id).begins_with("stall_") and Market.open(self):
+			ordered.append({"kind":"vendor","y":a.counter.y+1,"actor":a})
 	if scene_id=="village":
-		for i in range(HOUSE_DATA.size()): ordered.append({"kind":"house","y":HOUSE_DATA[i][1].end.y*2*world_layout.SCALE,"index":i})
+		for i in range(HOUSE_DATA.size()): ordered.append({"kind":"house","y":world_layout.house_sort_y(i,HOUSE_DATA[i][1]),"index":i})
 		for prop in world_layout.props: ordered.append({"kind":"prop","y":prop.rect.end.y*world_layout.SCALE,"data":prop})
-		for tree in world_layout.trees: ordered.append({"kind":"tree","y":tree.y*world_layout.SCALE,"pos":tree})
 	ordered.sort_custom(func(a,b): return float(a.y)<float(b.y))
 	for item in ordered:
 		match item.kind:
 			"hero":
 				if invulnerability<=0 or int(elapsed*14)%2==0: person(player,Color("416f78"),true)
 			"npc": npc_life.draw_person(self,item.actor)
+			"vendor": Market.draw(self,item.actor)
+			"enemy": combat.draw_enemy(self, item.data)
+			"valley_rock": world_layout.frontier_art.draw_valley_rock(self, item.data)
+			"desert_decor": world_layout.frontier_art.draw_desert_decor(self, item.data)
+			"room_prop": interiors.draw_mesh(self, item.data)
+			"camp_prop": world_layout.frontier_art.draw_camp_prop(self,item.data)
 			"house":
 				draw_set_transform(Vector2.ZERO,0,Vector2.ONE*world_layout.SCALE); world_layout.house(self,int(item.index)); draw_set_transform(Vector2.ZERO)
 			"prop":
 				draw_set_transform(Vector2.ZERO,0,Vector2.ONE*world_layout.SCALE); world_layout.prop(self,item.data); draw_set_transform(Vector2.ZERO)
-			"tree":
-				draw_set_transform(Vector2.ZERO,0,Vector2.ONE*world_layout.SCALE); world_layout.tree(self,item.pos); draw_set_transform(Vector2.ZERO)
+	for wall in interiors.room.get("front", []):
+		interiors.draw_mesh(self, wall)
+	if scene_id=="wall" or scene_id in frontier.COMBAT_MAPS: combat.draw_effects(self)
 	world_layout.markers(self)
 	if eating_time>0: draw_arc(player+Vector2(0,-100),10,-PI/2,-PI/2+TAU*(1-eating_time/eating_duration),24,Color("e5c98b"),3)
 

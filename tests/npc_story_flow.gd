@@ -14,8 +14,30 @@ func run() -> void:
 	g.npc_life.live.clear()
 	g.setup_scene()
 	assert(g.npc_life.PEOPLE.size()==13)
-	assert(g.actors.any(func(a): return a.id=="innkeeper"))
-	assert(g.actors.any(func(a): return a.id=="leather"))
+	var visual = g.actor_visual
+	assert(visual.NPC_IDS == g.npc_life.PEOPLE.keys())
+	assert(visual.npc_art.sprites.size() == visual.NPC_IDS.size())
+	for id in visual.NPC_IDS:
+		var art: Dictionary = visual.npc_art.sprites[id]
+		assert(art.texture != null and art.poses.size() == 4)
+		for poses in art.poses:
+			assert(poses.size() == 5)
+			var poses_seen := {}
+			for mesh in poses:
+				var arrays: Array = mesh.surface_get_arrays(0)
+				var points: PackedVector2Array = arrays[Mesh.ARRAY_VERTEX]
+				assert(not points.is_empty() and arrays[Mesh.ARRAY_TEX_UV].size() == points.size())
+				var floor_y := -INF
+				for point in points:
+					floor_y = maxf(floor_y, point.y)
+				assert(is_zero_approx(floor_y), "NPC foot anchor shifts")
+				var digest := hash(points)
+				assert(not poses_seen.has(digest), "Duplicate walking frame")
+				poses_seen[digest] = true
+	for id in g.npc_life.INDOOR_POSTS:
+		assert(not g.actors.any(func(a): return a.id == id), "Shopkeeper remained outside")
+		assert(g.npc_life.live[id].scene == g.npc_life.work_scene(id))
+		assert(g.npc_life.live[id].pos == g.npc_life.work_post(id))
 	assert(g.npc_life.working("smith",500))
 	assert(not g.npc_life.working("smith",1200))
 	assert(not g.npc_life.working("doctor",1200))
@@ -26,13 +48,24 @@ func run() -> void:
 	var route: Array=g.npc_life.path(g,Vector2(1100,1020),Vector2(650,1030))
 	assert(not route.is_empty())
 	for p in route: assert(not g.blocked(p))
-	var merchant: Dictionary=g.npc_life.live.merchant
-	merchant.pos=Vector2(1100,1020)
-	merchant.goal=Vector2(-999,-999)
-	g.time_minutes=841
-	var original: Vector2=merchant.pos
-	g.npc_life.tick(.5,g)
-	assert(merchant.pos.distance_to(original)>0 and merchant.pos.distance_to(original)<=41)
+	var merchant: Dictionary = g.npc_life.live.merchant
+	merchant.scene = "village"
+	merchant.pos = g.world_layout.door(9) + Vector2(0, 95)
+	merchant.goal = Vector2(-999, -999)
+	g.time_minutes = 841
+	var original: Vector2 = merchant.pos
+	g.npc_life.tick(0.5, g)
+	assert(merchant.pos.distance_to(original) > 0 and merchant.pos.distance_to(original) <= 41)
+	assert(merchant.moving and float(merchant.get("walk_distance", 0.0)) > 0.0)
+	for i in range(100):
+		g.npc_life.tick(0.05, g)
+	assert(merchant.scene == "home_merchant", "Shop commute must go through the real entrance")
+	g.scene_id = "home_merchant"
+	g.setup_scene()
+	assert(g.npc_life.service_open("merchant", g))
+	g.time_minutes = 1140
+	g.npc_life.tick(0.1, g)
+	assert(not g.npc_life.service_open("merchant", g) and g.npc_life.live.merchant.status == "休息")
 	# Daily affinity cannot be farmed by repeating a button.
 	g.hearts={"elder":70,"scout":50,"merchant":55}
 	var schedules: Dictionary={}
@@ -95,14 +128,13 @@ func run() -> void:
 	g.story_events.interact("captain",g)
 	close_dialog(g)
 	assert(g.flags.search_stage==5)
-	g.scene_id="field"
-	g.player=Vector2(750,805)
-	g.npc_life.live.scout.scene="field"
-	g.npc_life.live.scout.pos=Vector2(650,805)
+	g.scene_id="desert_deep"
+	g.player=g.frontier.CAVE_APPROACH
+	g.npc_life.live.scout.scene="desert_deep"
+	g.npc_life.live.scout.pos=g.frontier.CAVE_APPROACH
 	g.setup_scene()
-	var before: Vector2=g.npc_life.live.scout.pos
 	g.npc_life.tick(.2,g)
-	assert(g.npc_life.live.scout.pos.distance_to(before)>0,"scout actually walks")
+	assert(g.npc_life.live.scout.scene=="wall" and not g.actors.any(func(a: Dictionary): return a.id=="scout"))
 	g.story_events.interact("cave_entry",g)
 	close_dialog(g)
 	g.story_events.interact("captain",g)
@@ -119,5 +151,5 @@ func run() -> void:
 	g.setup_scene()
 	g.npc_life.show_people(g)
 	await process_frame
-	print("PASS: 13 schedules, day/night shifts, collision-aware walking, three hidden stories, one-side limit, scout movement, search evidence, family report, cave-mouth reconnaissance, journal/save")
+	print("PASS: NPC schedules, hidden stories, scout remains at the wall, search evidence, cave reconnaissance and journal/save")
 	quit()

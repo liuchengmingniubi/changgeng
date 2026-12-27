@@ -1,0 +1,900 @@
+{
+  "schema": 1,
+  "size": [
+    1536,
+    1024
+  ],
+  "foot_radius": 10,
+  "speed": 210,
+  "hero": {
+    "texture": "hero-home-v4.png",
+    "columns": 4,
+    "rows": 4,
+    "height": 148,
+    "fps": 7,
+    "head_body_ratio": "1:1"
+  },
+  "room_id": "hero_yard",
+  "texture": "yard.png",
+  "art_root": "res://assets/art/home_yard_v2/",
+  "atmosphere": false,
+  "spawn": [
+    470,
+    490
+  ],
+  "bounds": [
+    125,
+    170,
+    1290,
+    800
+  ],
+  "exit": [
+    690,
+    875,
+    95,
+    65
+  ],
+  "front_walls": [],
+  "objects": [
+    {
+      "id": "house",
+      "name": "陆家房门",
+      "footprint": [
+        230,
+        170,
+        470,
+        275
+      ],
+      "sort": 445,
+      "polygon": [
+        [
+          200,
+          220
+        ],
+        [
+          250,
+          70
+        ],
+        [
+          575,
+          60
+        ],
+        [
+          575,
+          20
+        ],
+        [
+          630,
+          20
+        ],
+        [
+          655,
+          80
+        ],
+        [
+          730,
+          220
+        ],
+        [
+          700,
+          270
+        ],
+        [
+          700,
+          445
+        ],
+        [
+          230,
+          445
+        ],
+        [
+          230,
+          270
+        ]
+      ],
+      "action": "home",
+      "interaction": [
+        470,
+        490
+      ]
+    },
+    {
+      "id": "well",
+      "name": "水井",
+      "footprint": [
+        195,
+        675,
+        135,
+        80
+      ],
+      "sort": 755,
+      "polygon": [
+        [
+          175,
+          610
+        ],
+        [
+          195,
+          560
+        ],
+        [
+          215,
+          545
+        ],
+        [
+          295,
+          545
+        ],
+        [
+          320,
+          560
+        ],
+        [
+          345,
+          610
+        ],
+        [
+          330,
+          630
+        ],
+        [
+          330,
+          755
+        ],
+        [
+          195,
+          755
+        ],
+        [
+          195,
+          630
+        ]
+      ],
+      "action": "water",
+      "interaction": [
+        370,
+        720
+      ]
+    },
+    {
+      "id": "chest",
+      "name": "农具箱",
+      "footprint": [
+        610,
+        545,
+        115,
+        45
+      ],
+      "sort": 590,
+      "polygon": [
+        [
+          610,
+          500
+        ],
+        [
+          725,
+          500
+        ],
+        [
+          725,
+          590
+        ],
+        [
+          610,
+          590
+        ]
+      ],
+      "action": "storage",
+      "interaction": [
+        665,
+        625
+      ]
+    },
+    {
+      "id": "wood",
+      "name": "柴堆",
+      "footprint": [
+        130,
+        485,
+        90,
+        35
+      ],
+      "sort": 520,
+      "polygon": [
+        [
+          130,
+          445
+        ],
+        [
+          220,
+          445
+        ],
+        [
+          220,
+          520
+        ],
+        [
+          130,
+          520
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "rack",
+      "name": "农具架",
+      "footprint": [
+        160,
+        395,
+        70,
+        35
+      ],
+      "sort": 430,
+      "polygon": [
+        [
+          160,
+          330
+        ],
+        [
+          230,
+          330
+        ],
+        [
+          230,
+          430
+        ],
+        [
+          160,
+          430
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "vase",
+      "name": "门边花盆",
+      "footprint": [
+        335,
+        420,
+        45,
+        40
+      ],
+      "sort": 460,
+      "polygon": [
+        [
+          335,
+          370
+        ],
+        [
+          380,
+          370
+        ],
+        [
+          380,
+          460
+        ],
+        [
+          335,
+          460
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "logs",
+      "name": "门边木料",
+      "footprint": [
+        565,
+        425,
+        65,
+        35
+      ],
+      "sort": 460,
+      "polygon": [
+        [
+          565,
+          395
+        ],
+        [
+          630,
+          395
+        ],
+        [
+          630,
+          460
+        ],
+        [
+          565,
+          460
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "tree",
+      "name": "树干",
+      "footprint": [
+        1285,
+        280,
+        80,
+        45
+      ],
+      "sort": 325,
+      "polygon": [
+        [
+          1140,
+          125
+        ],
+        [
+          1220,
+          20
+        ],
+        [
+          1350,
+          0
+        ],
+        [
+          1500,
+          30
+        ],
+        [
+          1530,
+          170
+        ],
+        [
+          1460,
+          250
+        ],
+        [
+          1370,
+          275
+        ],
+        [
+          1365,
+          325
+        ],
+        [
+          1285,
+          325
+        ],
+        [
+          1280,
+          275
+        ],
+        [
+          1180,
+          240
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "fence_left_1",
+      "name": "左围栏上段",
+      "footprint": [
+        90,
+        170,
+        22,
+        260
+      ],
+      "sort": 430,
+      "polygon": [
+        [
+          90,
+          170
+        ],
+        [
+          112,
+          170
+        ],
+        [
+          112,
+          430
+        ],
+        [
+          90,
+          430
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "fence_left_2",
+      "name": "左围栏中段",
+      "footprint": [
+        70,
+        430,
+        22,
+        250
+      ],
+      "sort": 680,
+      "polygon": [
+        [
+          70,
+          410
+        ],
+        [
+          92,
+          410
+        ],
+        [
+          92,
+          680
+        ],
+        [
+          70,
+          680
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "fence_left_3",
+      "name": "左围栏下段",
+      "footprint": [
+        45,
+        680,
+        25,
+        210
+      ],
+      "sort": 890,
+      "polygon": [
+        [
+          45,
+          660
+        ],
+        [
+          70,
+          660
+        ],
+        [
+          70,
+          890
+        ],
+        [
+          45,
+          890
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "fence_right_1",
+      "name": "右围栏上段",
+      "footprint": [
+        1430,
+        170,
+        22,
+        260
+      ],
+      "sort": 430,
+      "polygon": [
+        [
+          1430,
+          170
+        ],
+        [
+          1452,
+          170
+        ],
+        [
+          1452,
+          430
+        ],
+        [
+          1430,
+          430
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "fence_right_2",
+      "name": "右围栏中段",
+      "footprint": [
+        1455,
+        430,
+        22,
+        250
+      ],
+      "sort": 680,
+      "polygon": [
+        [
+          1455,
+          410
+        ],
+        [
+          1477,
+          410
+        ],
+        [
+          1477,
+          680
+        ],
+        [
+          1455,
+          680
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "fence_right_3",
+      "name": "右围栏下段",
+      "footprint": [
+        1480,
+        680,
+        25,
+        210
+      ],
+      "sort": 890,
+      "polygon": [
+        [
+          1480,
+          660
+        ],
+        [
+          1505,
+          660
+        ],
+        [
+          1505,
+          890
+        ],
+        [
+          1480,
+          890
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "fence_front_left",
+      "name": "左前围栏",
+      "footprint": [
+        50,
+        815,
+        560,
+        80
+      ],
+      "sort": 895,
+      "polygon": [
+        [
+          50,
+          795
+        ],
+        [
+          610,
+          795
+        ],
+        [
+          610,
+          895
+        ],
+        [
+          50,
+          895
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "gate_left",
+      "name": "左院门扇",
+      "footprint": [
+        605,
+        805,
+        65,
+        105
+      ],
+      "sort": 910,
+      "polygon": [
+        [
+          605,
+          790
+        ],
+        [
+          670,
+          790
+        ],
+        [
+          670,
+          910
+        ],
+        [
+          605,
+          910
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "gate_right",
+      "name": "右院门扇",
+      "footprint": [
+        805,
+        805,
+        75,
+        105
+      ],
+      "sort": 910,
+      "polygon": [
+        [
+          805,
+          790
+        ],
+        [
+          880,
+          790
+        ],
+        [
+          880,
+          910
+        ],
+        [
+          805,
+          910
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "fence_front_right",
+      "name": "右前围栏",
+      "footprint": [
+        880,
+        815,
+        630,
+        80
+      ],
+      "sort": 895,
+      "polygon": [
+        [
+          880,
+          795
+        ],
+        [
+          1510,
+          795
+        ],
+        [
+          1510,
+          895
+        ],
+        [
+          880,
+          895
+        ]
+      ],
+      "action": "inspect"
+    },
+    {
+      "id": "plot_0",
+      "name": "农田1",
+      "footprint": [
+        800,
+        381,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        860,
+        430
+      ],
+      "action": "farm",
+      "plot_index": 0
+    },
+    {
+      "id": "plot_1",
+      "name": "农田2",
+      "footprint": [
+        955,
+        381,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        1015,
+        430
+      ],
+      "action": "farm",
+      "plot_index": 1
+    },
+    {
+      "id": "plot_2",
+      "name": "农田3",
+      "footprint": [
+        1110,
+        381,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        1170,
+        430
+      ],
+      "action": "farm",
+      "plot_index": 2
+    },
+    {
+      "id": "plot_3",
+      "name": "农田4",
+      "footprint": [
+        1265,
+        381,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        1325,
+        430
+      ],
+      "action": "farm",
+      "plot_index": 3
+    },
+    {
+      "id": "plot_4",
+      "name": "农田5",
+      "footprint": [
+        800,
+        511,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        860,
+        560
+      ],
+      "action": "farm",
+      "plot_index": 4
+    },
+    {
+      "id": "plot_5",
+      "name": "农田6",
+      "footprint": [
+        955,
+        511,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        1015,
+        560
+      ],
+      "action": "farm",
+      "plot_index": 5
+    },
+    {
+      "id": "plot_6",
+      "name": "农田7",
+      "footprint": [
+        1110,
+        511,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        1170,
+        560
+      ],
+      "action": "farm",
+      "plot_index": 6
+    },
+    {
+      "id": "plot_7",
+      "name": "农田8",
+      "footprint": [
+        1265,
+        511,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        1325,
+        560
+      ],
+      "action": "farm",
+      "plot_index": 7
+    },
+    {
+      "id": "plot_8",
+      "name": "农田9",
+      "footprint": [
+        800,
+        641,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        860,
+        690
+      ],
+      "action": "farm",
+      "plot_index": 8
+    },
+    {
+      "id": "plot_9",
+      "name": "农田10",
+      "footprint": [
+        955,
+        641,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        1015,
+        690
+      ],
+      "action": "farm",
+      "plot_index": 9
+    },
+    {
+      "id": "plot_10",
+      "name": "农田11",
+      "footprint": [
+        1110,
+        641,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        1170,
+        690
+      ],
+      "action": "farm",
+      "plot_index": 10
+    },
+    {
+      "id": "plot_11",
+      "name": "农田12",
+      "footprint": [
+        1265,
+        641,
+        120,
+        98
+      ],
+      "sort": 0,
+      "polygon": [],
+      "solid": false,
+      "interaction": [
+        1325,
+        690
+      ],
+      "action": "farm",
+      "plot_index": 11
+    }
+  ]
+}

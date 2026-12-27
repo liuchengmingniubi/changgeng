@@ -5,7 +5,8 @@ func run() -> void:
 	await process_frame; g.set_process(false)
 	while g.dialogue_panel.visible: g.next_dialog()
 	g.flags={}; g.scene_id="village"; g.time_minutes=600; g.farming.day=1; g.coins=10000
-	g.npc_life.live.merchant={"scene":"village","pos":Vector2(1100,1020),"status":"工作"}; g.player=Vector2(1100,1020)
+	g.scene_id=g.npc_life.work_scene("merchant"); g.player=g.npc_life.work_post("merchant")
+	g.npc_life.live.merchant={"scene":g.scene_id,"pos":g.player,"status":"工作"}
 	assert(g.commerce.transact(g,"merchant","兽皮",16))
 	assert(not g.commerce.transact(g,"merchant","兽皮",1))
 	assert(g.commerce.transact(g,"merchant","铁锭",5) and not g.commerce.transact(g,"merchant","铁锭",1))
@@ -16,7 +17,8 @@ func run() -> void:
 	assert(g.commerce.remaining(g,"兽皮",16)==0)
 	g.farming.day=7; assert(g.commerce.remaining(g,"兽皮",16)==0)
 	g.farming.day=8; assert(g.commerce.remaining(g,"兽皮",16)==16 and g.commerce.remaining(g,"铁锭",5)==5 and g.commerce.remaining(g,"铜锭",5)==5)
-	g.npc_life.live.leather={"scene":"village","pos":Vector2(550,1320),"status":"工作"}; g.player=Vector2(550,1320)
+	g.scene_id=g.npc_life.work_scene("leather"); g.player=g.npc_life.work_post("leather")
+	g.npc_life.live.leather={"scene":g.scene_id,"pos":g.player,"status":"工作"}
 	g.inventory={"兽皮":4}; g.craft_ui.show_menu(g,"leather"); g.craft_ui.prefill("皮革")
 	assert(g.craft_ui.craft("皮革") and g.inventory["兽皮"]==2 and g.inventory["皮革"]==1)
 	assert(not g.CraftCatalog.RECIPES.has("皮绳"))

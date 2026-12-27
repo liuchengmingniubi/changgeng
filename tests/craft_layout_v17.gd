@@ -22,7 +22,8 @@ func run() -> void:
 	g.swing_power=18; g.combo=1; g.attack_time=0; g.attack_previous_progress=0.1
 	g.facing=Vector2.RIGHT; g.combat.reset_enemies()
 	var e: Dictionary=g.combat.enemies[0]; e.pos=g.player+Vector2(55,0); e.home=e.pos; e.state="recover"; e.timer=100
-	g.combat.begin_swing(); g.combat.tick(0,g); assert(e.hp==37)
-	g.combat.tick(0,g); assert(e.hp==37)
+	var starting_hp: int=e.hp
+	g.combat.begin_swing(); g.combat.tick(0,g); assert(e.hp==starting_hp-18)
+	g.combat.tick(0,g); assert(e.hp==starting_hp-18,"One hit per swing")
 	print("PASS: craft control layout fits 1280x800, bookless recipe selection, frame-spanning hit window")
 	g.queue_free(); await process_frame; quit()

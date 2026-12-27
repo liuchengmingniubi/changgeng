@@ -1,0 +1,56 @@
+[
+ {
+  "id": "elder",
+  "name": "田敬修 · 村长家",
+  "texture": "elder.png",
+  "brief": "议事长桌、村图与旧兵器；整洁、朴素，保留长辈的生活气息。"
+ },
+ {
+  "id": "smith",
+  "name": "郭成 · 铁匠铺兼住处",
+  "texture": "smith.png",
+  "brief": "炉膛、铁砧、工具架与粗木床；灰铁与炉火形成冷暖对比。"
+ },
+ {
+  "id": "doctor",
+  "name": "许素问 · 医馆兼住处",
+  "texture": "doctor.png",
+  "brief": "药柜、草药、诊桌与病床；浅墙和草木绿突出清洁安静。"
+ },
+ {
+  "id": "merchant",
+  "name": "康裕 · 商人住处",
+  "texture": "merchant.png",
+  "brief": "账桌、算盘、钱箱、货箱与布匹；住家与存货区分开。"
+ },
+ {
+  "id": "farmer",
+  "name": "周满仓 · 农家住处",
+  "texture": "farmer.png",
+  "brief": "粮袋、种篮、农具、朴素饭桌；这是住家，与独立磨坊区分。"
+ },
+ {
+  "id": "innkeeper",
+  "name": "杜芸娘 · 客栈",
+  "texture": "innkeeper.png",
+  "brief": "柜台、餐桌、酒坛、客床；中央通道宽敞，保留一处空床位。"
+ },
+ {
+  "id": "leather",
+  "name": "冯厚 · 制革作坊兼住处",
+  "texture": "leather.png",
+  "brief": "裁皮台、晾皮架、水桶与针线；朴素生活角与工具区分开。"
+ },
+ {
+  "id": "embroiderer",
+  "name": "郑绣娘 · 织绣间",
+  "texture": "embroiderer.png",
+  "brief": "牡丹绣架、丝线、靛布与针线桌。"
+ },
+ {
+  "id": "potter",
+  "name": "陶冬生 · 陶作坊",
+  "texture": "potter.png",
+  "brief": "陶轮、青釉陶罐、晾架与砖窑。"
+ }
+]

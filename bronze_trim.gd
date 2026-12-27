@@ -1,16 +1,25 @@
 extends Node2D
+
+const Wood=preload("res://jade_theme.gd")
+
 func _ready() -> void:
 	z_index=5
 	get_parent().resized.connect(queue_redraw)
+
 func _draw() -> void:
 	var area: Vector2=get_parent().size
 	if area.x<50 or area.y<35: return
-	var gold:=Color("bda36a"); var dark:=Color("567263")
-	for x in [9,area.x-9]:
-		for y in [9,area.y-9]:
-			var sx:=1 if x<area.x/2 else -1; var sy:=1 if y<area.y/2 else -1
-			draw_line(Vector2(x,y),Vector2(x+sx*19,y),gold,2,false)
-			draw_line(Vector2(x,y),Vector2(x,y+sy*17),gold,2,false)
-			draw_rect(Rect2(Vector2(x+sx*6-2,y+sy*6-2),Vector2(4,4)),gold)
-			draw_line(Vector2(x+sx*12,y+sy*4),Vector2(x+sx*12,y+sy*12),dark,2,false)
-	draw_line(Vector2(32,5),Vector2(area.x-32,5),Color("cdd4ad"),1,false)
+	var compact: bool=get_parent().has_meta("compact_hud") or area.y<100
+	var outer:=Rect2(Vector2.ZERO,area)
+	draw_style_box(Wood.box(Color.TRANSPARENT,Color("994f25"),3 if compact else 8,7),outer.grow(-3))
+	draw_style_box(Wood.box(Color.TRANSPARENT,Color("ffcf6d"),1 if compact else 3,6),outer.grow(-4))
+	if not compact:
+		draw_style_box(Wood.box(Color.TRANSPARENT,Wood.EDGE,2),outer.grow(-11))
+		for x in [area.x*0.32,area.x*0.68]:
+			draw_style_box(Wood.box(Color("a4551e"),Wood.EDGE,3),Rect2(x-32,-5,64,20))
+			draw_style_box(Wood.box(Color("f1ac47"),Wood.EDGE,1,3),Rect2(x-23,-2,46,12))
+			draw_line(Vector2(x-22,0),Vector2(x+22,0),Color("ffda7c"),2)
+	var d:=7 if compact else 12
+	for x in [d,area.x-d]:
+		for y in [d,area.y-d]:
+			Wood.rivet(self,Vector2(x,y),3 if compact else 6)

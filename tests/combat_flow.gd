@@ -16,6 +16,7 @@ func run() -> void:
 	g.player=Vector2(600,400)
 	g.obstacles.clear()
 	var e: Dictionary=g.combat.enemies[0]
+	var starting_hp: int = e.max_hp
 	e.pos=Vector2(655,400)
 	e.home=e.pos
 	e.state="recover"
@@ -29,26 +30,36 @@ func run() -> void:
 	g.attack_time=0.25
 	g.combat.begin_swing()
 	g.combat.tick(.01,g)
-	assert(e.hp==37,"single correct damage")
+	assert(e.hp==starting_hp-18,"single correct damage")
 	g.combat.tick(.01,g)
-	assert(e.hp==37,"one hit per swing")
+	assert(e.hp==starting_hp-18,"one hit per swing")
 	g.combat.begin_swing()
 	g.facing=Vector2.LEFT
 	g.combat.tick(.01,g)
-	assert(e.hp==37,"backwards swing must miss")
+	assert(e.hp==starting_hp-18,"backwards swing must miss")
 	g.facing=Vector2.RIGHT
 	g.obstacles.append(Rect2(620,380,15,40))
 	g.combat.tick(.01,g)
-	assert(e.hp==37,"obstacles must block sword")
+	assert(e.hp==starting_hp-18,"obstacles must block sword")
 	g.obstacles.clear()
 	g.combat.begin_swing()
 	g.combat.tick(.01,g)
-	assert(e.hp==19)
+	assert(e.hp==starting_hp-36)
+	g.combo=2
+	g.combat.begin_swing()
+	e.hp=55
+	e.pos=g.player+Vector2(55,24)
+	g.combat.resolve_swing(g,.44,.40)
+	assert(e.hp==55,"Second sword hit must miss targets to the side of the thrust")
+	e.pos=g.player+Vector2(55,4)
+	g.combat.resolve_swing(g,.44,.40)
+	assert(e.hp==36,"Second sword hit must connect along its thrust line")
+	e.hp=19
 	g.combat.begin_swing()
 	g.combo=3
 	g.combat.tick(.01,g)
 	assert(e.hp<=0)
-	assert(g.xp==25)
+	assert(g.xp==27)
 	assert(g.combat.loot.size()==1)
 	g.player=e.pos
 	g.combat.tick(.01,g)
@@ -72,7 +83,7 @@ func run() -> void:
 	g.hp=100
 	assert(not g.use_potion(),"full hp must not consume")
 	g.gain_experience(55)
-	assert(g.level==2 and g.max_hp==110)
+	assert(g.level==2 and g.max_hp==110 and g.xp==2 and g.xp_required()==115)
 	g.coins=100
 	g.hp=1
 	g.invulnerability=0

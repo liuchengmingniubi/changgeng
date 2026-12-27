@@ -20,6 +20,12 @@ func run() -> void:
 	assert(g.bag_stacks.split(g,0,-1,7)); assert(g.inventory["甲壳"]==20)
 	cells=g.bag_stacks.sync(g)
 	assert(cells[0].count==13 and cells[3].key=="甲壳" and cells[3].count==7)
+	g.show_inventory()
+	var stack_slots: Array = grid(g).get_children()
+	var split_slot: Button = stack_slots[9]
+	split_slot.pressed.emit()
+	assert(split_slot.selected and not stack_slots[6].selected, "Only the clicked stack is selected")
+	assert(g.inventory_ui.item_meta.text.contains("本格 ×7") and g.inventory_ui.item_meta.text.contains("共 20"))
 	g.bag_stacks.move(g,3,10); cells=g.bag_stacks.sync(g); assert(cells[10].count==7 and cells[3].is_empty())
 	assert(g.bag_stacks.split(g,-1,0,3)); assert(g.bag_stacks.hot_count("回血药水",g)==7)
 	var total:=0

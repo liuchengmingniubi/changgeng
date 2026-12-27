@@ -30,14 +30,16 @@ func refresh_morning(g: Node) -> void:
 	var day:=service_day(g)
 	if int(g.flags.get("monster_refresh_day",0))>=day: return
 	g.flags.monster_refresh_day=day
-	g.combat.reset_enemies()
+	g.combat.reset_enemies(g.flags.get("training_done", false) and not g.flags.get("training_active", false))
 	if g.flags.get("training_active",false):
 		g.recruitment.configure_training(g,true)
 		for i in range(mini(3,int(g.flags.get("training_kills",0)))): g.combat.enemies[i].hp=0; g.combat.enemies[i].state="dead"
 	if day%3==0:
 		for herb in g.flags.get("field_plants",[]): herb.taken=false
-func reset_survivors(g: Node) -> void:
+func reset_survivors(g: Node, scene: String = "") -> void:
 	for e in g.combat.enemies:
+		if not scene.is_empty() and not g.combat.present(e, scene): continue
+		e.erase("attack_dust")
 		if int(e.hp)>0: e.hp=e.max_hp; e.pos=e.home; e.state="idle"; e.timer=1.0; e.velocity=Vector2.ZERO
 func tick(g: Node,delta: float) -> void:
 	if waking: return
@@ -63,13 +65,13 @@ func wake(g: Node,kind: String) -> void:
 		target+=180
 		var minute:=fposmod(target,1440.0)
 		if minute>=1200 or minute<360: target=(floor(target/1440.0)+(1 if minute>=1200 else 0))*1440.0+360
-		g.hp=maxi(1,int(ceil(g.max_hp*0.5))); g.energy=100; g.scene_id="clinic"; g.player=Vector2(550,420)
+		g.hp=maxi(1,int(ceil(g.max_hp*0.5))); g.energy=100; g.scene_id="clinic"; g.player=preload("res://npc_interiors.gd").rest_at("clinic")
 	else:
 		target=(g.farming.day-1)*1440.0+360
 		if g.time_minutes>=360: target+=1440
 		if kind=="collapse":
 			loss=int(floor(g.coins*0.1)); g.change_coins(-loss,"熬夜昏倒损失")
-			g.hp=mini(g.max_hp,g.hp+maxi(1,int(ceil(g.max_hp*0.05)))); g.energy=50; g.scene_id="home"; g.player=Vector2(680,510)
+			g.hp=mini(g.max_hp,g.hp+maxi(1,int(ceil(g.max_hp*0.05)))); g.energy=50; g.scene_id="home"; g.player=preload("res://npc_interiors.gd").rest_at("home")
 		else:
 			g.hp=mini(g.max_hp,g.hp+maxi(1,int(ceil(g.max_hp*0.1)))); g.energy=100
 	# Sunday sleep/death ends the week and always leads to Monday morning.
@@ -78,7 +80,7 @@ func wake(g: Node,kind: String) -> void:
 	g.npc_life.live.clear(); g.setup_scene(); g.invulnerability=1.5; g.update_hud()
 	var line: String="灯火渐暗，你躺下睡去。醒来时，窗外已有晨光。"
 	if kind=="collapse":
-		line=("你倒在关外的风沙中，被巡卒发现并送回了家。" if old_scene=="field" else ("你在屋内疲惫倒下，醒来时已躺在家中。" if old_scene in ["home","clinic","barracks"] else "你疲惫地倒在村道上，被人送回了家。"))+"\n损失%d文；恢复5%%生命，精力为50%%。" % loss
+		line=("你倒在关外的风沙中，被巡卒发现并送回了家。" if old_scene in g.frontier.DESERT_MAPS else ("你在屋内疲惫倒下，醒来时已躺在家中。" if old_scene in ["home","clinic","barracks"] else "你疲惫地倒在村道上，被人送回了家。"))+"\n损失%d文；恢复5%%生命，精力为50%%。" % loss
 	elif kind=="death": line="巡卒将你送到了村医馆。醒来时伤口已经包扎。\n损失%d文；生命恢复至50%%，精力回满。" % loss
 	var cover:=ColorRect.new(); cover.color=Color(0,0,0,0); cover.size=Vector2(1280,800); cover.mouse_filter=Control.MOUSE_FILTER_IGNORE; cover.z_index=90; g.ui.add_child(cover)
 	var tween: Tween=g.create_tween(); tween.tween_property(cover,"color:a",1.0,0.2); tween.tween_interval(0.25); tween.tween_property(cover,"color:a",0.0,0.35); tween.tween_callback(cover.queue_free)

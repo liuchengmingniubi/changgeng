@@ -11,7 +11,9 @@ func run() -> void:
 	g.change_coins(30,"出售物品·沙麦"); g.mark_dirty(); assert(FileAccess.get_file_as_string(g.SAVE)==original)
 	g.show_menu(); var buttons:=[]
 	for b in g.modal.find_children("*","Button",true,false): buttons.append(b.text)
-	assert(buttons==["设置","手动存档"]); g.modal.hide()
+	assert(buttons==["×","继续游戏","手动存档","设置","行囊  I","舆图  M","人物  J","任务  K","首领挑战   ·   试战与图鉴"])
+	assert(FileAccess.get_file_as_string(g.SAVE)==original)
+	g.modal.hide()
 	# 17:00 +3h reaches 20:00: wake at next morning in clinic and overwrite same save.
 	g.time_minutes=1020; g.scene_id="field"; g.hp=0; g.life.wake(g,"death")
 	assert(g.scene_id=="clinic" and g.farming.day==2 and g.time_minutes==360 and g.hp==50 and g.energy==100 and g.coins==184)
@@ -24,7 +26,7 @@ func run() -> void:
 	assert(g.combat.enemies[0].hp==0 and g.combat.enemies[1].hp==g.combat.enemies[1].max_hp)
 	g.life.advance_to(g,(g.farming.day-1)*1440+1439); assert(g.combat.enemies[0].hp==0)
 	g.life.advance_to(g,g.farming.day*1440+359); assert(g.combat.enemies[0].hp==0)
-	g.life.advance_to(g,(g.farming.day-1)*1440+360); assert(g.combat.enemies[0].hp==55)
+	g.life.advance_to(g,(g.farming.day-1)*1440+360); assert(g.combat.enemies[0].hp==62)
 	g.combat.enemies[0].hp=0; g.life.refresh_morning(g); assert(g.combat.enemies[0].hp==0)
 	# 02:00 forced collapse: 5% healing, energy exactly 50, 10% loss, no extra calendar day.
 	g.time_minutes=119; g.hp=20; g.energy=3; g.ledger_muted=true; g.coins=100; g.ledger_muted=false

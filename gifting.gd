@@ -20,7 +20,7 @@ func held_item(g: Node) -> String:
 func near_npc(id: String,g: Node) -> bool:
 	if not g.npc_life.PEOPLE.has(id): return false
 	var person: Dictionary=g.npc_life.live.get(id,{})
-	return person.get("scene","") == g.scene_id and g.player.distance_to(person.get("pos",Vector2(-99999,-99999)))<=90
+	return person.get("scene","") == g.scene_id and g.npc_life.conversation_distance(id, g.player, person, g) <= 90
 func small(g: Node,text: String,callback: Callable) -> Button:
 	var button: Button=g.button(text,callback); button.add_theme_font_size_override("font_size",14); return button
 func continue_talk(id: String,g: Node) -> void:

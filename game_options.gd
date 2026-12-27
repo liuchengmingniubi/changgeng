@@ -52,28 +52,99 @@ func set_volume(g: Node,kind: String,value: float) -> void:
 	if not save(): g.toast("设置保存失败")
 func small(g: Node,text: String,callback: Callable) -> Button:
 	var b: Button=g.inventory_ui.jb(text,callback); b.add_theme_font_size_override("font_size",14); return b
+
+func prepare_panel(g: Node, title: String, panel_size: Vector2) -> void:
+	g.inventory_ui.prepare(g, title)
+	g.modal.position = (Vector2(1280,800) - panel_size) * 0.5
+	g.modal.size = panel_size
+
 func show(g: Node) -> void:
-	g.inventory_ui.prepare(g,"设置")
-	var pane:=ScrollContainer.new(); pane.custom_minimum_size=Vector2(1080,350)
-	var body:=VBoxContainer.new(); body.custom_minimum_size.x=1000; pane.add_child(body); g.modal_body.add_child(pane)
+	prepare_panel(g,"设置",Vector2(620,440))
+	var body:=VBoxContainer.new()
+	body.add_theme_constant_override("separation",10)
+	g.modal_body.add_child(body)
+	body.add_child(g.label("声音",18,"72572f"))
 	for kind in ["music","sfx"]:
 		var id: String=kind
-		var caption: Label=g.label("",14); body.add_child(caption)
-		var slider:=HSlider.new(); slider.min_value=0; slider.max_value=100; slider.step=1; slider.value=music_volume if id=="music" else sfx_volume; slider.custom_minimum_size=Vector2(700,36); body.add_child(slider)
-		caption.text=("音乐" if id=="music" else "音效")+" %d%%" % int(slider.value)
-		slider.value_changed.connect(func(value: float): caption.text=("音乐" if id=="music" else "音效")+" %d%%" % int(value); set_volume(g,id,value))
-	body.add_child(g.label("显示模式",14))
-	var mode:=OptionButton.new(); mode.add_item("窗口化"); mode.add_item("全屏"); mode.selected=1 if fullscreen else 0; mode.custom_minimum_size=Vector2(400,42); mode.add_theme_font_override("font",g.font); body.add_child(mode)
-	mode.item_selected.connect(func(index: int): fullscreen=index==1; apply(g); save())
-	var sizes:=OptionButton.new(); var choices: Array=[Vector2i(1280,800),Vector2i(1600,1000),Vector2i(1920,1080)]
-	for size in choices: sizes.add_item("窗口 %d × %d" % [size.x,size.y])
-	sizes.selected=maxi(0,choices.find(window_size)); sizes.add_theme_font_override("font",g.font); body.add_child(sizes)
-	sizes.item_selected.connect(func(index: int): window_size=choices[index]; apply(g); save())
-	status_label=g.label("设置调整后自动保存",14); body.add_child(status_label)
-	g.modal_body.add_child(small(g,"按键说明",func(): show_controls(g)))
-	g.modal_body.add_child(small(g,"返回旅程",func(): g.show_menu()))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation",12)
+		body.add_child(row)
+		var label_: Label = g.label("音乐" if id=="music" else "音效",16)
+		label_.custom_minimum_size.x = 56
+		row.add_child(label_)
+		var slider := HSlider.new()
+		slider.step=1
+		slider.value=music_volume if id=="music" else sfx_volume
+		slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		slider.custom_minimum_size.y=30
+		row.add_child(slider)
+		var value_label: Label = g.label("%d%%" % int(slider.value),16)
+		value_label.custom_minimum_size.x = 56
+		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(value_label)
+		slider.value_changed.connect(func(value: float):
+			value_label.text = "%d%%" % int(value)
+			set_volume(g,id,value))
+	body.add_child(g.label("显示",18,"72572f"))
+	var display := HBoxContainer.new()
+	body.add_child(display)
+	var mode := OptionButton.new()
+	mode.add_item("窗口化")
+	mode.add_item("全屏")
+	mode.selected=1 if fullscreen else 0
+	var sizes:=OptionButton.new()
+	var choices := [Vector2i(1280,800),Vector2i(1600,1000),Vector2i(1920,1080)]
+	for size in choices: sizes.add_item("%d × %d" % [size.x,size.y])
+	sizes.selected=maxi(0,choices.find(window_size))
+	sizes.disabled=fullscreen
+	for select in [mode,sizes]:
+		select.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		select.custom_minimum_size.y=42
+		select.add_theme_font_override("font",g.font)
+		select.add_theme_font_size_override("font_size",16)
+		for state in ["normal","hover","pressed","disabled"]:
+			select.add_theme_stylebox_override(state,g.inventory_ui.style("ffe4a1" if state=="hover" else "f6bd66"))
+		for state in ["font_color","font_hover_color","font_pressed_color"]:
+			select.add_theme_color_override(state,Color("512713"))
+		select.add_theme_color_override("font_disabled_color",Color("865125"))
+		select.get_popup().add_theme_font_override("font",g.font)
+		select.get_popup().add_theme_stylebox_override("panel",g.inventory_ui.style("ffe2a6"))
+		select.get_popup().add_theme_stylebox_override("hover",g.inventory_ui.style("f3b764"))
+		for key in ["font_color","font_hover_color"]: select.get_popup().add_theme_color_override(key,Color("512713"))
+		display.add_child(select)
+	mode.item_selected.connect(func(index: int):
+		fullscreen=index==1
+		sizes.disabled=fullscreen
+		apply(g)
+		save())
+	sizes.item_selected.connect(func(index: int):
+		window_size=choices[index]
+		apply(g)
+		save())
+	status_label=g.label("设置调整后自动保存",14)
+	body.add_child(status_label)
+	var footer := HBoxContainer.new()
+	footer.add_child(small(g,"按键说明",func(): show_controls(g)))
+	footer.add_child(small(g,"返回暂停菜单",func(): g.show_menu()))
+	body.add_child(footer)
+
 func show_controls(g: Node) -> void:
-	g.inventory_ui.prepare(g,"按键与操作")
-	var pane:=ScrollContainer.new(); pane.custom_minimum_size=Vector2(1080,350); g.modal_body.add_child(pane)
-	var note: Label=g.label("WASD：移动\n鼠标左键：攻击／按住连续攻击\nF：交互　Tab：切换附近交互目标\n鼠标滚轮：切换固定物品栏　右键：使用\n1：喝药　2：馒头　3：面条\nI：背包　J：人物　K：任务记录　M：地图\n背包右键：使用／穿戴　装备栏左右键：卸下\nShift＋点击：拆分或选择存取数量\nF5：读取唯一存档　F6：覆盖保存　Esc：返回／暂停菜单（设置、手动存档）\n合成界面：设置每次放入数量，拖放材料；制作书每件消耗一本。\n关菜单后先松开左键再攻击；初期无闪避，后续作为技能开放。\n食物进食0.8秒，被打断不消耗；精力耗尽移速降低40%。\n仅醒来自动保存，其他操作请手动保存；凌晨2点强制昏倒。",14)
-	pane.add_child(note); g.modal_body.add_child(small(g,"返回设置",func(): show(g)))
+	prepare_panel(g,"按键与操作",Vector2(660,448))
+	var bindings := GridContainer.new()
+	bindings.columns = 2
+	bindings.add_theme_constant_override("h_separation",22)
+	bindings.add_theme_constant_override("v_separation",6)
+	g.modal_body.add_child(bindings)
+	for binding in [
+		["移动与交互","WASD 移动  ·  F 交互  ·  Tab 切换目标"],
+		["战斗","左键攻击，长按连续攻击"],
+		["快捷物品","滚轮切换  ·  右键使用  ·  1 喝药  ·  2 / 3 食用"],
+		["菜单","I 行囊  ·  J 人物寻访  ·  K 任务簿  ·  M 舆图"],
+		["村图","滚轮缩放  ·  拖动移图  ·  点选地点后插旗"],
+		["交谈","F / 回车 / 空格 / 左键翻页  ·  Esc 取消休息"],
+		["行囊","右键使用／穿戴  ·  Shift＋点击拆分或存取"],
+		["存档与暂停","F5 读取  ·  F6 保存  ·  Esc 返回／暂停"],
+	]:
+		bindings.add_child(g.label(binding[0],16,"72572f"))
+		bindings.add_child(g.label(binding[1],16))
+	g.modal_body.add_child(small(g,"返回设置",func(): show(g)))
