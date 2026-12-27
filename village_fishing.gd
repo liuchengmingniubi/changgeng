@@ -10,6 +10,14 @@ const PIERS=preload("res://village_quarters.gd").PIERS
 enum {READY,CHARGE,CAST,WAIT,BITE,FIGHT,RESULT}
 const PIER_OFFSETS:=[-155,0,142]
 const CRAFT_ROW_H:=58.0
+## 背身持竿机位：脚底、缩放与右手（atlas region 局部坐标）。
+const HERO_FOOT:=Vector2(640.0,732.0)
+const HERO_ZOOM_NEAR:=2.0
+const HERO_ZOOM_FAR:=2.5
+const FISH_GRIP_LOCAL:=Vector2(182.0,240.0)
+const FISH_HAND_PATCH:=Rect2(173.0,230.0,20.0,21.0)
+## 抬高机位：远山、岸线、河面、木台等世界图元一起上提，天空与 UI 保持原位。
+const WORLD_LIFT:=82.0
 
 var g: Node
 var pier:=0
@@ -38,6 +46,8 @@ var craft_ui: Control
 var craft_buttons: Array[Button]=[]
 var ui_buttons: Array[Button]=[]
 var craft_msg:=""
+var _hero_region:=Rect2()
+var _hero_destination:=Rect2()
 
 static func open(game: Node,index: int) -> void:
 	if game.scene_id!="village" or index<0 or index>=PIERS.size(): return
@@ -408,6 +418,15 @@ func _draw_rod(hand: Vector2) -> Vector2:
 	var built:=_tip_and_points(hand)
 	var pts: Array=built[0]
 	var tip: Vector2=built[1]
+	var dir: Vector2=built[2]
+	# 手后握柄：从掌心向下探出一截，竿不再“凭空长在手上”。
+	var butt:=hand-dir*44.0
+	draw_line(butt,hand,Color("2c2118"),8.8,true)
+	draw_line(butt,hand,palette.wrap,6.2,true)
+	draw_line(butt-Vector2(1.0,0.8),hand-Vector2(1.0,0.8),palette.light,1.35,true)
+	draw_circle(butt,4.6,Color("2c2118"))
+	draw_circle(butt,3.4,palette.accent)
+	draw_circle(butt-Vector2(0.8,0.8),1.5,palette.light)
 	# 深色描边 + 由粗到细的竿身。
 	for i in range(pts.size()-1):
 		var k:=1.0-float(i)/(pts.size()-1)*0.62
@@ -451,7 +470,9 @@ func _draw_rod(hand: Vector2) -> Vector2:
 
 func _bobber_target() -> Vector2:
 	var deep:=_effective_power()
-	return Vector2(640.0+float(PIER_OFFSETS[pier])+(power-0.5)*64.0,565.0-deep*250.0)
+	# 落点始终在水面内：近投贴近钓台，深投靠近对岸。
+	var water_top:=340.0-WORLD_LIFT
+	return Vector2(640.0+float(PIER_OFFSETS[pier])+(power-0.5)*64.0,lerpf(565.0-WORLD_LIFT,water_top+26.0,deep))
 
 func _draw_line_and_bobber(tip: Vector2) -> void:
 	if state in [READY,RESULT]: return
@@ -516,6 +537,8 @@ func _draw_scene() -> void:
 		var cy:=54.0+i*31.0
 		draw_circle(Vector2(cx,cy),38.0+i*6,Color(0.88,0.92,0.9,0.12))
 		draw_circle(Vector2(cx+46,cy+6),30.0+i*5,Color(0.88,0.92,0.9,0.1))
+	# 机位抬高：天空留在原处，远山以下的水岸世界整体上移。
+	draw_set_transform(Vector2(0.0,-WORLD_LIFT))
 	# 远山与对岸。
 	var far:=Color("1c2c3d") if night else (Color("536a6d") if rain else Color("567b83"))
 	var near:=Color("223a3b") if night else (Color("46625d") if rain else Color("446b68"))
@@ -546,18 +569,20 @@ func _draw_scene() -> void:
 		var y:=392.0+i*24.0
 		var cx:=fposmod(clock*11.0+i*213.0,1480.0)-100.0
 		draw_arc(Vector2(cx,y),18.0+float(i)*3,0.15,PI-0.15,18,Color(0.8,0.95,0.96,0.13),1.3,true)
+	# 雨丝保持全屏；只有打在抬高水面上的雨纹跟着水面上移。
+	draw_set_transform(Vector2.ZERO)
 	if rain:
 		for i in range(64):
 			var rx:=fposmod(i*97.0+clock*188.0,1360.0)-30.0
 			var ry:=fposmod(i*61.0+clock*255.0,720.0)
 			draw_line(Vector2(rx,ry),Vector2(rx-8.0,ry+24.0),Color("c5eef280"),1.2,true)
 		for i in range(12):
-			var q:=Vector2(fposmod(i*137.0+37.0,1180.0)+40.0,390.0+fposmod(i*53.0,180.0))
+			var q:=Vector2(fposmod(i*137.0+37.0,1180.0)+40.0,390.0-WORLD_LIFT+fposmod(i*53.0,180.0))
 			draw_set_transform(q,0,Vector2(1,0.38))
 			draw_arc(Vector2.ZERO,7.0+float(i%4)*4.0,0,TAU,16,Color(0.85,0.97,1.0,0.36),1.5,true)
 			draw_set_transform(Vector2.ZERO)
 	# 木钓台（向远处收束的木板）。
-	var dock_top:=603.0
+	var dock_top:=603.0-WORLD_LIFT
 	draw_colored_polygon(PackedVector2Array([Vector2(304,dock_top),Vector2(976,dock_top),Vector2(1280,800),Vector2(0,800)]),Color("6a4529"))
 	draw_colored_polygon(PackedVector2Array([Vector2(304,dock_top+6),Vector2(976,dock_top+6),Vector2(1280,800),Vector2(0,800)]),Color("8a5c36"))
 	for i in range(9):
@@ -581,7 +606,7 @@ func _draw_scene() -> void:
 		draw_line(Vector2(sx,dock_top-44),Vector2(sx+28,dock_top-30),Color("b68a55"),2.4,true)
 		draw_line(Vector2(sx,dock_top-44),Vector2(sx-28,dock_top-30),Color("b68a55"),2.4,true)
 	# 主角脚下的软阴影。
-	draw_set_transform(Vector2(640,744),0,Vector2(1,0.30))
+	draw_set_transform(HERO_FOOT,0,Vector2(1,0.30))
 	draw_circle(Vector2.ZERO,88,Color(0.05,0.05,0.04,0.34))
 	draw_set_transform(Vector2.ZERO)
 
@@ -590,25 +615,37 @@ func _draw_hero() -> Vector2:
 	var dir:=3
 	var pose:=1
 	var ease_k:=clampf(intro/0.55,0.0,1.0)
-	var zoom:=lerpf(2.25,2.92,1.0-pow(1.0-ease_k,3.0))
-	var fallback_hand:=Vector2(714,597)
+	var zoom:=lerpf(HERO_ZOOM_NEAR,HERO_ZOOM_FAR,1.0-pow(1.0-ease_k,3.0))
 	if av.map_texture==null or av.map_regions.size()<=dir*4+pose:
-		return fallback_hand
+		_hero_region=Rect2()
+		_hero_destination=Rect2()
+		return Vector2(677,660)
 	var region: Rect2=av.map_regions[dir*4+pose]
 	var scale_: float=av.MAP_PIXEL_SCALE*zoom
 	var size_:=region.size*scale_
 	var sole_height: float=(float(av.map_sole_rows[dir*4+pose])-region.position.y)*scale_
-	var foot:=Vector2(640,744)
+	var foot:=HERO_FOOT
 	var destination:=Rect2((foot-Vector2(roundi(size_.x*0.5),roundi(sole_height))).round(),size_)
-	var cell_origin: Vector2=Vector2(pose,dir)*av.MAP_CELL
-	var grip: Vector2=cell_origin+av.MAP_GRIPS[dir][pose]
-	var hand:=destination.position+(grip-region.position)*scale_
+	_hero_region=region
+	_hero_destination=destination
+	# 右手掌在背身帧内，而不是旧武器锚点的左手。
+	var hand:=destination.position+FISH_GRIP_LOCAL*scale_
 	if av.wardrobe_finish.has_model():
 		av.wardrobe_finish.set_equipment(g.equipment.worn)
 		av.wardrobe_finish.draw_walk(self,av.map_texture,destination,region,foot,dir,pose,false,false)
 	else:
 		draw_texture_rect_region(av.map_texture,destination,region)
 	return hand
+
+func _draw_grip_hand() -> void:
+	# 竿画完后把右手这一小块原图像素盖回去，让虎口/手指真正压在竿身上。
+	var av=g.actor_visual
+	if av.map_texture==null or _hero_region.size.x<=0.0 or _hero_destination.size.x<=0.0:
+		return
+	var scale_:=_hero_destination.size.x/_hero_region.size.x
+	var src:=Rect2(_hero_region.position+FISH_HAND_PATCH.position,FISH_HAND_PATCH.size)
+	var dst:=Rect2(_hero_destination.position+FISH_HAND_PATCH.position*scale_,FISH_HAND_PATCH.size*scale_)
+	draw_texture_rect_region(av.map_texture,dst,src)
 
 func _hint() -> String:
 	if state==READY:
@@ -733,6 +770,7 @@ func _draw() -> void:
 	var tip: Vector2=hand
 	if Gear.active_rod(g)!="":
 		tip=_draw_rod(hand)
+		_draw_grip_hand()
 	_draw_line_and_bobber(tip)
 	_draw_status()
 	_draw_hud()

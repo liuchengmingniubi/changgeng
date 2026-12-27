@@ -133,3 +133,22 @@ $env:APPDATA = Join-Path $PWD '_userdata'
 
 - 分支：`deepseek/fishing-v0.33`；基线 `e1188c4`（仅快照，不覆盖 main，不合并 main）。
 - 功能提交：`546493a feat(fishing): v0.33 third-person fishing, craftable rods/bait, dynamic fish prices`。随后的文档提交只补齐回归结果和本版本记录，不改代码；可用 `git log --oneline -3` 查看完整链。开发期间未改写 GPT 原目录。
+
+## 实机观感修订（2026-12-27，用户反馈“拿在手上 / 视角再高一点”）
+
+本轮不改 `fishing_data.gd`、`fishing_gear.gd`、`commerce.gd` 的钓鱼数值、配方或商品，只修 `village_fishing.gd` 的实机绘制和对应预览：
+
+- **抬高机位**：主角脚底从 `(640,744)` 改为 `(640,732)`，入场缩放从 `2.25..2.92` 改为 `2.0..2.5`，背身人物在 1280×800 画面中略收小；`WORLD_LIFT=82`，远山、对岸、芦苇、河面、波纹、雨打水面的涟漪整体上提 82px，`dock_top` 由 603 变 521，人物软阴影跟到新脚底。天空、月/日、云和所有 HUD/制作面板坐标不动；雨丝仍在全屏，只有水面雨纹随水面上移。抬高后旧水面 y=340 上方、现 y=260 已能看到河水。
+- **改成真正右手持竿**：不再使用 `MAP_GRIPS[3][1]` 的旧左手锚点，改以背身帧 atlas region 内右手掌心 `FISH_GRIP_LOCAL=(182,240)` 为握点（旧左手握点在腰部附近，金色竿从手心斜跨整个背部才会像浮在腰上）。`_draw_rod` 从握点沿竿反方向补出 44px 的握柄尾段（深色描边、缠绳、浅色高光、尾帽），握柄尾端出现在手的下方；竿仍由粗到细弯曲、五种竿的专属饰件和所有状态（蓄力/抛投/看漂/咬钩/控线）保留。
+- **掌心覆盖**：竿画完后新增 `_draw_grip_hand()`，把 right-hand 原图小块 `FISH_HAND_PATCH=Rect2(173,230,20,21)` 按同一 destination/scale 重画在竿上，让原画的肤色手指真正压在竿身顶端，竿看起来从虎口/掌中抽出。只用原有 `hero_home_v4.png` 像素重绘，未改任何素材文件。
+- **浮标落点**：随水面抬高重新映射 `_bobber_target`：近投 y=483（原 565 上移 82），深投在 `340-82+26=284` 之前平滑过渡，保证深浅投都落在可见水面内。
+- **测试新增**：`tests/capture_fishing_v33.gd` 的 `snap()` 返回截图，并在 READY 白昼实机截图后断言 ① 掌心 `(677,659)` 是肤色而非金色竿身、② `(400,260)` 是蓝绿色河水而非天空、③ `(400,518)` 是上移后的木台描边；断言通过输出 `PASS raised camera and right-hand grip pixels`。
+
+修订后验证（Godot 4.3，2026-12-27）：
+
+- 非 headless `tests/capture_fishing_v33.gd`：退出码 0；`CAPTURE ... (1280, 800)`×3、`PASS raised camera and right-hand grip pixels`、`CAPTURE DONE`；三张预览已更新。环境日志中的 DirectInput / root certificate 提示是桌面环境噪声，未影响截图。
+- `tests/fishing_gear_v33.gd`：退出码 0，8 条 PASS 全部通过。
+- `tests/fishing_v31.gd`：退出码 0，`PASS 3 piers, casts, fights, escape, journal, save, sale, recipe, use, full inventory, missed bite`。
+- `tests/smoke.gd`：退出码 0，`PASS: complete opening, out-of-order exploration, crafting, relationships, save/load`。
+
+修订文件：`village_fishing.gd`、`tests/capture_fishing_v33.gd`、`previews/v033/fishing_{ready,craft,fight}.png`、本开发日志。仍未改 ChatGPT 原工作目录、美术素材、数值数据或主线/旧系统接口。运行环境无法把截图回传为模型可视图，像素回归已确认手/竿/水面/木台的位置关系，最终手感仍需在实机窗口复核。

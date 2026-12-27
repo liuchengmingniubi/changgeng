@@ -7,13 +7,14 @@ const Gear=preload("res://fishing_gear.gd")
 
 func _initialize() -> void: call_deferred("run")
 
-func snap(path: String) -> void:
+func snap(path: String) -> Image:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var img=root.get_texture().get_image()
 	assert(img!=null and not img.is_empty())
 	assert(img.save_png(path)==OK)
 	print("CAPTURE ",path," ",img.get_size())
+	return img
 
 func run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://previews/v033"))
@@ -41,7 +42,18 @@ func run() -> void:
 	f.bait_id="酒香谷饵"
 	f.power=0.82
 	f.queue_redraw()
-	await snap("res://previews/v033/fishing_ready.png")
+	var ready_shot: Image=await snap("res://previews/v033/fishing_ready.png")
+	# 持竿与抬高机位的像素回归（1280x800、白昼、最终机位）：
+	# 1) 右手掌中心是恢复后的肤色，不是原先直接盖在手上的金色竿身。
+	var palm:=ready_shot.get_pixel(677,659)
+	assert(palm.r>190.0/255.0 and palm.r-palm.g>36.0/255.0 and palm.g-palm.b>30.0/255.0,"grip should cover rod with palm skin: %s"%palm)
+	# 2) 世界整体上提 82px：旧水面高度 y=340 上方、现 y=260 已是蓝绿色河水而非天空。
+	var upper_water:=ready_shot.get_pixel(400,260)
+	assert(upper_water.b>upper_water.r+35.0/255.0,"raised waterline not visible at y=260: %s"%upper_water)
+	# 3) 木台前沿也上提到约 y=518（原 603），且同一列 y=518..524 为木台描边。
+	var dock_edge:=ready_shot.get_pixel(400,518)
+	assert(dock_edge.r<90.0/255.0 and dock_edge.g<70.0/255.0 and dock_edge.b<50.0/255.0,"raised dock edge missing: %s"%dock_edge)
+	print("PASS raised camera and right-hand grip pixels")
 
 	f.toggle_craft()
 	await snap("res://previews/v033/fishing_craft.png")
