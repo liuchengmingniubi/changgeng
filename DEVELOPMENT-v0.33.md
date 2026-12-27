@@ -132,4 +132,4 @@ $env:APPDATA = Join-Path $PWD '_userdata'
 ## Git 版本记录
 
 - 分支：`deepseek/fishing-v0.33`；基线 `e1188c4`（仅快照，不覆盖 main，不合并 main）。
-- 本次提交见 `git log --oneline -2`：`feat(fishing): v0.33 third-person fishing, craftable rods/bait, dynamic fish prices`（以实际提交哈希为准）。开发期间未改写 GPT 原目录。
+- 功能提交：`546493a feat(fishing): v0.33 third-person fishing, craftable rods/bait, dynamic fish prices`。随后的文档提交只补齐回归结果和本版本记录，不改代码；可用 `git log --oneline -3` 查看完整链。开发期间未改写 GPT 原目录。
