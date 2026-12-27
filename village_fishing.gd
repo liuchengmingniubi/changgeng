@@ -7,11 +7,12 @@ const Data=preload("res://fishing_data.gd")
 const Gear=preload("res://fishing_gear.gd")
 const ItemArt=preload("res://item_art.gd")
 const PIERS=preload("res://village_quarters.gd").PIERS
+const DesertDecor=preload("res://village_desert_decor.gd")
 enum {READY,CHARGE,CAST,WAIT,BITE,FIGHT,RESULT}
 const PIER_OFFSETS:=[-155,0,142]
 const CRAFT_ROW_H:=58.0
 ## 背身持竿机位：脚底、缩放与右手（atlas region 局部坐标）。
-const HERO_FOOT:=Vector2(640.0,732.0)
+const HERO_FOOT:=Vector2(640.0,604.0)
 const HERO_ZOOM_NEAR:=2.0
 const HERO_ZOOM_FAR:=2.5
 const FISH_GRIP_LOCAL:=Vector2(182.0,240.0)
@@ -404,12 +405,13 @@ static func _quad(a: Vector2,b: Vector2,c: Vector2,t: float) -> Vector2:
 
 func _tip_and_points(hand: Vector2) -> Array:
 	var deg := -66.0
-	var length := 308.0
+	# 竿身缩短到近景手竿的长度：竿尖只探到水面，不再横跨半个屏幕。
+	var length := 158.0
 	var bend := 12.0
 	match state:
 		CHARGE:
 			deg=-122.0+power*58.0
-			length=318.0
+			length=168.0
 			bend=-10.0+power*20.0
 		CAST:
 			var k:=clampf(t/0.52,0.0,1.0)
@@ -445,7 +447,7 @@ func _draw_rod(hand: Vector2) -> Vector2:
 	var pts: Array=built[0]
 	var tip: Vector2=built[1]
 	var dir: Vector2=built[2]
-	var butt:=hand-dir*44.0
+	var butt:=hand-dir*26.0
 	# 竿整体压在人物前景之上：先投一层偏右下的软影，保持握柄与竿身的前后层次。
 	for i in range(pts.size()-1):
 		var shadow_k:=1.0-float(i)/(pts.size()-1)*0.62
@@ -593,7 +595,8 @@ func _draw_ripple(at: Vector2, a: float, strength: float = 1.0) -> void:
 
 func _ramp(stops: Array, t: float) -> Color:
 	var last:=stops.size()-1
-	var f:=clampf(t,0.0,1.0)*float(last)
+	# t=1.0 时 floor(f) 会等于 last，分数变成 0 而返回倒数第二档，这里留一点余量。
+	var f:=minf(clampf(t,0.0,1.0)*float(last),float(last)-0.0001)
 	var i:=clampi(int(floor(f)),0,last-1)
 	return (stops[i] as Color).lerp(stops[i+1] as Color,f-floor(f))
 
@@ -625,217 +628,221 @@ func _cloud(at: Vector2, s: float, col: Color) -> void:
 
 func _draw_sky(night: bool) -> void:
 	var stops:=_sky_stops()
-	for i in range(26):
-		var k:=float(i)/25.0
-		draw_rect(Rect2(0,float(i)*11.0,1280,12),_ramp(stops,k*0.96))
-	# 地平线薄雾：山脉与天空之间不再是一条硬直的分界。
-	var haze:=stops[2] as Color
-	draw_rect(Rect2(0,228,1280,58),Color(haze.r,haze.g,haze.b,0.17))
+	var n:=stops.size()
+	# 先把最暖的一档整片铺满，再叠分带：这样天空下缘不会漏出地图地面。
+	draw_rect(Rect2(0,0,1280,420),_ramp(stops,1.0))
+	# 原版画风的四段式天空：每段一层平涂，靠色阶分带，不做逐行渐变。
+	for i in range(n-1):
+		draw_rect(Rect2(0,float(i)*74.0,1280,76.0),_ramp(stops,float(i)/float(n-1)))
+	# 地平线附近的浮沙：贴着沙埂的一层暖白薄雾。
+	var haze: Color=stops[n-1]
+	draw_rect(Rect2(0,212.0,1280,80.0),Color(haze.r,haze.g,haze.b,0.42))
 	if night:
-		for i in range(44):
-			var sx:=fposmod(float(i)*167.0+41.0,1250.0)+15.0
-			var sy:=fposmod(float(i)*53.0+17.0,204.0)+8.0
-			var tw:=0.38+0.4*sin(clock*1.4+float(i)*1.7)
-			draw_circle(Vector2(sx,sy),1.0+0.6*maxf(0.0,sin(float(i)*2.3)),Color(0.9,0.93,1.0,tw))
-	# 太阳在黄昏往下沉，颜色由浅金转橘红；雨天换成一片漫射灰光。
+		for i in range(16):
+			var sx:=fposmod(float(i)*241.0+63.0,1240.0)+20.0
+			var sy:=fposmod(float(i)*71.0+23.0,196.0)+10.0
+			var tw:=0.30+0.30*sin(clock*1.3+float(i)*1.7)
+			draw_circle(Vector2(sx,sy),1.4+0.5*maxf(0.0,sin(float(i)*2.1)),Color(0.92,0.94,1.0,tw))
+	# 日、月与雨天的漫射光：一个主盘加两层柔光，和地图里的沙丘贴图一样用软边。
 	var dusk:=_dusk_k()
-	var sun_at:=Vector2(1074,lerpf(84.0,172.0,dusk))
+	var sun_at:=Vector2(1074,lerpf(84.0,166.0,dusk))
 	if rain:
-		for i in range(3):
-			draw_circle(Vector2(1074,96),58.0+float(i)*30.0,Color(0.88,0.91,0.92,0.05))
-		draw_circle(Vector2(1074,96),40.0,Color(0.86,0.89,0.9,0.22))
+		draw_circle(Vector2(1074,92),68.0,Color(0.90,0.92,0.92,0.10))
+		draw_circle(Vector2(1074,92),44.0,Color(0.88,0.90,0.90,0.28))
 	elif night:
-		for i in range(4):
-			draw_circle(sun_at+Vector2(8,-6),42.0+float(i)*14.0,Color(0.72,0.8,1.0,0.05))
-		draw_circle(sun_at+Vector2(8,-6),29.0,Color("ece6cb"))
-		draw_circle(sun_at+Vector2(21,-15),26.0,_ramp(stops,0.12))
-		for i in range(3):
-			draw_circle(sun_at+Vector2(1.0+float(i)*7.0,-1.0-float(i)*5.0),2.3,Color(0.8,0.78,0.7,0.45))
+		draw_circle(sun_at+Vector2(8,-4),34.0,Color(0.76,0.83,1.0,0.10))
+		draw_circle(sun_at+Vector2(8,-4),25.0,Color("f1ead2"))
+		draw_circle(sun_at+Vector2(18,-12),23.0,_ramp(stops,0.10))
 	else:
-		var core:=Color("fff6d2").lerp(Color("ffcf8a"),dusk)
-		var halo:=Color(1.0,0.93,0.7).lerp(Color(1.0,0.78,0.55),dusk)
-		for i in range(4):
-			draw_circle(sun_at,34.0+float(i)*(16.0+8.0*dusk),Color(halo.r,halo.g,halo.b,0.06+0.02*dusk))
-		draw_circle(sun_at,32.0+4.0*dusk,halo)
-		draw_circle(sun_at,25.0,core)
-		draw_line(sun_at+Vector2(-54-30*dusk,0),sun_at+Vector2(54+30*dusk,0),Color(1.0,0.95,0.8,0.10+0.10*dusk),3.0,true)
-	# 云层：分速度漂移，低层更慢，制造一点空气层次。
-	var cloud_col:=Color(0.86,0.9,0.93,0.10 if night else 0.20)
-	for i in range(4):
-		var cx:=fposmod(clock*(3.4+float(i)*1.5)+float(i)*373.0,1580.0)-150.0
-		_cloud(Vector2(cx,44.0+float(i)*29.0),0.8+float(i)*0.22,cloud_col)
+		var halo:=Color("ffe9b0").lerp(Color("ffbe84"),dusk)
+		draw_circle(sun_at,74.0,Color(halo.r,halo.g,halo.b,0.10))
+		draw_circle(sun_at,44.0,Color(halo.r,halo.g,halo.b,0.20))
+		draw_circle(sun_at,25.0,Color("fff4d4").lerp(Color("ffd08e"),dusk))
+	# 浮沙云：三团贴地的暖白云，漂得很慢。
+	var cloud_col:=Color(1.0,0.96,0.86,0.15) if not night else Color(0.82,0.84,0.92,0.06)
+	for i in range(3):
+		var cx:=fposmod(clock*(2.6+float(i)*1.1)+float(i)*517.0,1580.0)-150.0
+		_cloud(Vector2(cx,58.0+float(i)*34.0),1.0+float(i)*0.35,cloud_col)
 	if not night and not rain:
 		for i in range(3):
-			var bx:=fposmod(clock*8.0+float(i)*437.0,1580.0)-150.0
-			var by:=104.0+float(i)*19.0+sin(clock*0.8+float(i))*4.0
-			var flap:=sin(clock*3.1+float(i)*1.7)*3.0
-			draw_polyline(PackedVector2Array([Vector2(bx-7.0,by+flap),Vector2(bx,by-1.5),Vector2(bx+7.0,by+flap)]),Color(0.14,0.18,0.22,0.42),1.6,true)
+			var bx:=fposmod(clock*7.0+float(i)*437.0,1580.0)-150.0
+			var by:=118.0+float(i)*22.0+sin(clock*0.7+float(i))*3.0
+			var fl:=sin(clock*2.8+float(i)*1.7)*2.6
+			draw_polyline(PackedVector2Array([Vector2(bx-8.0,by+fl),Vector2(bx,by-2.0),Vector2(bx+8.0,by+fl)]),Color(0.30,0.23,0.18,0.38),1.6,true)
 
-func _ridge_bands(crest: PackedVector2Array, offsets: Array, top_col: Color, base_col: Color) -> void:
-	# 沿着山脊线平移出多条等深带，一片一片填色，得到有上下渐变的整块山体。
-	var n:=crest.size()
-	for i in range(offsets.size()-1):
-		var d0:=float(offsets[i])
-		var d1:=float(offsets[i+1])
-		var pts:=PackedVector2Array()
-		for k in range(n): pts.append(crest[k]+Vector2(0.0,d0))
-		for k in range(n-1,-1,-1): pts.append(crest[k]+Vector2(0.0,d1))
-		var t:=float(i)/maxf(1.0,float(offsets.size()-2))
-		draw_colored_polygon(pts,top_col.lerp(base_col,pow(t,0.8)))
+func _desert_palette(night: bool) -> Dictionary:
+	# 沙色取自项目里的沙漠素材（sand-rise / dry-grass），保证和地图同一套颜色。
+	var dusk:=_dusk_k()
+	var far:=Color("b9855c")
+	var mid:=Color("c89a68")
+	var sand:=Color("d6ae7d")
+	var lit:=Color("f2d9aa")
+	var shade:=Color("9b6f46")
+	var rock:=Color("8b6a45")
+	if rain:
+		far=far.lerp(Color("6f7570"),0.45)
+		mid=mid.lerp(Color("7d8078"),0.42)
+		sand=sand.lerp(Color("918b7a"),0.40)
+		lit=lit.lerp(Color("b6b09b"),0.45)
+		shade=shade.lerp(Color("4e4a40"),0.35)
+		rock=rock.lerp(Color("4a453c"),0.35)
+	if dusk>0.0:
+		far=far.lerp(Color("8a6a6a"),dusk*0.38)
+		mid=mid.lerp(Color("96746c"),dusk*0.34)
+		sand=sand.lerp(Color("b08a72"),dusk*0.30)
+		lit=lit.lerp(Color("ffcf9a"),dusk*0.45)
+	if night:
+		far=Color("3a3244")
+		mid=Color("453a4c")
+		sand=Color("4d4152")
+		lit=Color("6a5b68")
+		shade=Color("241f2c")
+		rock=Color("2b2531")
+	var tint:=Color(0.42,0.44,0.56) if night else (Color(0.72,0.74,0.72) if rain else Color.WHITE)
+	if dusk>0.0 and not night:
+		tint=tint.lerp(Color(1.0,0.86,0.74),dusk*0.5)
+	return {"far":far,"mid":mid,"sand":sand,"lit":lit,"shade":shade,"rock":rock,"tint":tint}
+
+func _water_palette(night: bool) -> Dictionary:
+	var dusk:=_dusk_k()
+	var top:=Color("5d94a1")
+	var mid:=Color("3f7481")
+	var deep:=Color("2b5966")
+	var ripple:=Color("a9cfd2")
+	var glint:=Color("ffe9b8")
+	if rain:
+		top=Color("4d6f75")
+		mid=Color("3a575d")
+		deep=Color("29444a")
+		ripple=Color("8fa9a8")
+		glint=Color("c9d6cf")
+	elif dusk>0.0:
+		top=top.lerp(Color("6a5f86"),dusk*0.50)
+		mid=mid.lerp(Color("4c4a70"),dusk*0.50)
+		deep=deep.lerp(Color("383858"),dusk*0.45)
+		glint=glint.lerp(Color("ffb884"),dusk*0.60)
+	if night:
+		top=Color("1b2f42")
+		mid=Color("14243a")
+		deep=Color("0d1a2b")
+		ripple=Color("6f8ea8")
+		glint=Color("b9c8ea")
+	return {"top":top,"mid":mid,"deep":deep,"ripple":ripple,"glint":glint}
+
+## 复用地图上的沙漠装饰贴图（沙丘、枯草），只读取，不改动素材。
+var _desert_art: RefCounted = null
+
+func _decor() -> RefCounted:
+	if _desert_art==null:
+		_desert_art=DesertDecor.new()
+	return _desert_art
+
+func _dune_sprite(at: Vector2, width: float, tint: Color, mirror: bool = false) -> void:
+	var tex: Texture2D=_decor().get_texture("dune",mirror) as Texture2D
+	if tex==null: return
+	var h:=width*float(tex.get_height())/float(tex.get_width())
+	draw_texture_rect(tex,Rect2(at-Vector2(width*0.5,h),Vector2(width,h)),false,tint)
+
+func _grass_sprite(at: Vector2, width: float, tint: Color, mirror: bool = false) -> void:
+	var tex: Texture2D=_decor().get_texture("grass",mirror) as Texture2D
+	if tex==null: return
+	var h:=width*float(tex.get_height())/float(tex.get_width())
+	draw_texture_rect(tex,Rect2(at-Vector2(width*0.5,h),Vector2(width,h)),false,tint)
 
 func _draw_dunes(night: bool) -> void:
-	var haze:=_sky_stops()[2] as Color
-	var far:=Color("16273a") if night else (Color("4c6569") if rain else Color("5a7d89"))
-	var mid:=Color("1a2e37") if night else (Color("3f585c") if rain else Color("476d76"))
-	var near:=Color("1c322e") if night else (Color("3a5446") if rain else Color("436a56"))
-	# 黄昏给远景统一压一层暖紫，近处留下偏金的受光。
-	var dusk:=_dusk_k()
-	if dusk>0.0 and not night:
-		far=far.lerp(Color("6d5d7a"),dusk*0.42)
-		mid=mid.lerp(Color("5b4f5c"),dusk*0.36)
-		near=near.lerp(Color("4e463b"),dusk*0.34)
-	# 最远山脊：混天空色做空气透视，山体分带渐变而不是一整块平涂。
-	var top_far:=PackedVector2Array([Vector2(0,286),Vector2(94,196),Vector2(186,238),Vector2(292,164),Vector2(388,226),Vector2(516,180),Vector2(632,240),Vector2(738,190),Vector2(858,244),Vector2(968,174),Vector2(1088,232),Vector2(1200,188),Vector2(1280,224)])
-	_ridge_bands(top_far,[0.0,9.0,26.0,62.0,340.0],far.lerp(haze,0.34),far.lerp(haze,0.66))
-	draw_polyline(top_far,far.lerp(Color(1,1,1),0.24),1.8,true)
-	# 山体上零散的沟壑阴影，让远山有褶皱感。
-	for i in range(11):
-		var sx:=56.0+float(i)*118.0+fposmod(float(i)*31.0,44.0)
-		var sy:=0.0
-		for k in range(top_far.size()-1):
-			if sx>=top_far[k].x and sx<=top_far[k+1].x:
-				sy=lerpf(top_far[k].y,top_far[k+1].y,(sx-top_far[k].x)/maxf(1.0,top_far[k+1].x-top_far[k].x))
-				break
-		if sy>0.0:
-			draw_line(Vector2(sx,sy+6.0),Vector2(sx+14.0,sy+44.0+float((i*13)%26)),far.lerp(haze,0.72).darkened(0.06),3.0,true)
-	# 第二层沙丘：同法分带，顶缘受光更弱。
-	var top_mid:=PackedVector2Array([Vector2(0,302),Vector2(138,252),Vector2(266,282),Vector2(400,236),Vector2(554,286),Vector2(704,244),Vector2(840,286),Vector2(998,238),Vector2(1158,282),Vector2(1280,260)])
-	_ridge_bands(top_mid,[0.0,8.0,24.0,54.0,120.0],mid.lerp(haze,0.14),mid.lerp(haze,0.34))
-	draw_polyline(top_mid,mid.lerp(Color(1,1,1),0.12),1.5,true)
-	# 沙丘上的风纹：横向细弧，跟着沙丘走向起伏。
-	for i in range(9):
-		var ry:=lerpf(246.0,300.0,float(i)/8.0)
-		var pts:=PackedVector2Array()
-		for k in range(17):
-			var px:=float(k)*80.0
-			pts.append(Vector2(px,ry+sin(float(k)*0.9+float(i)*1.7)*3.6))
-		draw_polyline(pts,mid.lerp(haze,0.30).lightened(0.05),1.4,true)
-	draw_rect(Rect2(0,318,1280,32),near)
-	# 远岸白杨：细高深色树形，让对岸不是一条空色带。
-	var tree:=Color("21382b") if not night else Color("132117")
+	var pal:=_desert_palette(night)
+	# 远沙埂：一条平涂的沙脊，顶缘一道受光，和地图里的沙丘同一读法。
+	var far_crest:=PackedVector2Array([Vector2(0,274),Vector2(120,256),Vector2(250,270),Vector2(360,248),Vector2(470,264),Vector2(560,246),Vector2(700,268),Vector2(820,252),Vector2(950,270),Vector2(1080,254),Vector2(1200,268),Vector2(1280,260)])
+	var far:=far_crest.duplicate()
+	far.append(Vector2(1280,302))
+	far.append(Vector2(0,302))
+	draw_colored_polygon(far,pal.far)
+	draw_polyline(far_crest,pal.lit,2.0,true)
+	# 第二道沙埂：更低更暖，压出前后两层。
+	var mid_crest:=PackedVector2Array([Vector2(0,298),Vector2(150,284),Vector2(300,296),Vector2(430,280),Vector2(600,298),Vector2(760,282),Vector2(900,298),Vector2(1030,284),Vector2(1180,296),Vector2(1280,288)])
+	var mid:=mid_crest.duplicate()
+	mid.append(Vector2(1280,322))
+	mid.append(Vector2(0,322))
+	draw_colored_polygon(mid,pal.mid)
+	# 沙原底色：从沙埂一直铺到水线，镜框左右两边都是沙地。
+	draw_rect(Rect2(0,300,1280,44),pal.sand)
+	# 两侧的大沙丘：直接调用地图沙漠装饰里的 sand-rise 贴图，画风与地图一致。
+	_dune_sprite(Vector2(40,316),244,pal.tint,false)
+	_dune_sprite(Vector2(196,332),150,pal.tint,true)
+	_dune_sprite(Vector2(1222,310),258,pal.tint,true)
+	_dune_sprite(Vector2(1064,334),160,pal.tint,false)
+	# 右边远处的半塌烽燧：给塞外一个地标的读法。
+	var ty:=302.0
+	draw_rect(Rect2(1150.0,ty-64.0,50.0,64.0),pal.mid.darkened(0.10))
+	draw_rect(Rect2(1150.0,ty-64.0,19.0,64.0),pal.mid)
+	draw_rect(Rect2(1146.0,ty-72.0,58.0,9.0),pal.shade)
+	for i in range(3):
+		draw_line(Vector2(1150.0,ty-52.0+float(i)*16.0),Vector2(1200.0,ty-52.0+float(i)*16.0),pal.shade,1.2,true)
+	# 沙原上的枯草与碎石，数量克制，避免又开始"堆细节"。
 	for i in range(7):
-		var tx:=72.0+float(i)*188.0+fposmod(float(i)*37.0,40.0)
-		var th:=52.0+float((i*29)%38)
-		draw_line(Vector2(tx,318),Vector2(tx,318-th),tree.darkened(0.3),2.4,true)
-		for j in range(4):
-			var ty:=318.0-th*0.32-float(j)*th*0.16
-			draw_circle(Vector2(tx,ty),5.6-float(j)*0.9,tree.lerp(Color(1,1,1),0.07))
+		var gx:=float((i*197+59)%1240)+20.0
+		if absf(gx-640.0)<130.0: continue
+		_grass_sprite(Vector2(gx,326.0+float((i*29)%8)),32.0+float((i*7)%14),pal.tint,i%2==0)
+	for i in range(10):
+		var rx:=float((i*173+41)%1240)+20.0
+		var ry:=308.0+float((i*37)%28)
+		draw_circle(Vector2(rx,ry),2.4+float(i%3)*0.7,pal.rock)
+		draw_circle(Vector2(rx-0.8,ry-0.8),1.0,pal.lit)
 
 func _draw_bank(night: bool) -> void:
-	var grass:=Color("1e372a") if night else (Color("3a5240") if rain else Color("43613e"))
-	var lit:=Color("2b4a36") if night else (Color("4e6a4a") if rain else Color("5b7b4c"))
-	var soil:=Color("2a2418") if night else (Color("40372a") if rain else Color("4a3a25"))
-	var dusk:=_dusk_k()
-	if dusk>0.0 and not night:
-		grass=grass.lerp(Color("5a5240"),dusk*0.30)
-		lit=lit.lerp(Color("77694c"),dusk*0.34)
-		soil=soil.lerp(Color("5c4530"),dusk*0.26)
-	draw_rect(Rect2(0,330,1280,20),soil)
-	# 草叶：位置与高度都由索引决定，保持稳定不闪烁。
-	for i in range(168):
-		var gx:=float((i*211+53)%1280)
-		var gy:=332.0+float((i*37)%18)
-		var gh:=4.0+float((i*13)%11)
-		var col:=grass.lerp(lit,float((i*29)%100)/100.0)
-		draw_line(Vector2(gx,gy),Vector2(gx+sin(clock*1.5+float(i))*1.8,gy-gh),col,1.2,true)
+	var pal:=_desert_palette(night)
+	# 对岸的湿沙：水线与沙地之间留一条深色，岸才立得住。
+	draw_rect(Rect2(0,318,1280,26),pal.sand)
+	draw_rect(Rect2(0,330,1280,12),pal.sand.lightened(0.05))
+	for i in range(24):
+		var px:=float((i*149+37)%1260)+10.0
+		draw_circle(Vector2(px,322.0+float((i*23)%20)),1.6,pal.shade)
+	# 岸边枯草，左右交替。
 	for i in range(9):
-		var bx:=float((i*157+91)%1240)+20.0
-		draw_circle(Vector2(bx,332.0),10.0,grass.darkened(0.18))
-		draw_circle(Vector2(bx-5.0,331.0),7.0,lit.darkened(0.12))
-		draw_circle(Vector2(bx+6.0,333.0),6.0,grass)
-	for i in range(11):
-		var rx:=float((i*233+37)%1250)+15.0
-		draw_circle(Vector2(rx,336.0),3.2,Color("6b6350") if not night else Color("43423a"))
-	# 芦苇：主茎、两片侧叶与穗，随风轻摆。
-	for i in range(34):
-		var rx:=float((i*97+41)%1280)
-		var base_y:=338.0-float((i*29)%14)
-		var h:=34.0+float((i*17)%46)
-		var sway:=sin(clock*1.25+float(i))*4.2
-		var stem:=Color("22452f") if not night else Color("16301f")
-		draw_line(Vector2(rx,base_y),Vector2(rx+sway,base_y-h),stem,2.2,true)
-		draw_line(Vector2(rx+4.0,base_y),Vector2(rx+7.0+sway*0.8,base_y-h*0.72),stem.lerp(lit,0.35),1.7,true)
-		draw_line(Vector2(rx-4.0,base_y),Vector2(rx-6.0+sway*0.6,base_y-h*0.6),stem.lerp(lit,0.2),1.5,true)
-		if i%3==0:
-			draw_circle(Vector2(rx+sway,base_y-h),4.0,Color("a98a55") if not night else Color("6d6147"))
+		var gx:=float((i*157+29)%1240)+20.0
+		if absf(gx-640.0)<150.0: continue
+		_grass_sprite(Vector2(gx,344.0),24.0+float((i*11)%10),pal.tint,i%3==0)
+	draw_line(Vector2(0,340),Vector2(1280,340),pal.shade.darkened(0.12),2.0,true)
 
 func _draw_water(night: bool) -> void:
-	var wtop:=Color("15364a") if night else (Color("3f6a74") if rain else Color("4b93a6"))
-	var wmid:=Color("0f2b39") if night else (Color("2c525c") if rain else Color("2f7386"))
-	var wdeep:=Color("081d29") if night else (Color("1b3b45") if rain else Color("1d5262"))
-	var dusk:=_dusk_k()
-	if dusk>0.0 and not night:
-		wtop=wtop.lerp(Color("7a6a80"),dusk*0.40)
-		wmid=wmid.lerp(Color("54506b"),dusk*0.40)
-		wdeep=wdeep.lerp(Color("33304a"),dusk*0.36)
+	var w:=_water_palette(night)
+	for i in range(9):
+		var k:=float(i)/8.0
+		var col: Color=w.top.lerp(w.mid,k*2.0) if k<0.5 else w.mid.lerp(w.deep,(k-0.5)*2.0)
+		draw_rect(Rect2(0,340.0+float(i)*20.0,1280,20.5),col)
+	# 水线：岸沙压在水面上的一道亮边。
+	draw_rect(Rect2(0,340,1280,4),Color(w.ripple.r,w.ripple.g,w.ripple.b,0.26))
+	# 对岸的倒影：短促的竖向暗条。
+	for i in range(12):
+		var rx:=float((i*197+53)%1240)+20.0
+		var rr:=10.0+float((i*13)%16)
+		var off:=sin(clock*1.4+float(i))*2.0
+		draw_line(Vector2(rx+off,342.0),Vector2(rx+off*1.4,342.0+rr),Color(w.deep.r,w.deep.g,w.deep.b,0.18),2.0,true)
+	# 太阳在水面拉出的碎金：只沿光柱散几道短横线，不做整条反光柱。
+	var col_x:=float(PIER_OFFSETS[pier])+1074.0
 	for i in range(14):
 		var k:=float(i)/13.0
-		var col:Color
-		if k<0.5: col=wtop.lerp(wmid,k*2.0)
-		else: col=wmid.lerp(wdeep,(k-0.5)*2.0)
-		draw_rect(Rect2(0,340.0+float(i)*16.0,1280,17),col)
-	# 岸边阴影与水线：水面靠近对岸处更暗，浪花在交界处提亮一像素带。
-	draw_rect(Rect2(0,340,1280,11),Color(0.02,0.06,0.07,0.20))
-	draw_line(Vector2(0,340),Vector2(1280,340),Color(0.80,0.93,0.96,0.30),1.4,true)
-	# 芦苇与白杨的倒影：只在水面最上层，随波轻微错位。
-	for i in range(20):
-		var rx:=float((i*137+29)%1240)+20.0
-		var rr:=22.0+float((i*17)%26)
-		var off:=sin(clock*1.6+float(i)*0.9)*3.0
-		draw_line(Vector2(rx+off,342.0),Vector2(rx+off*1.6,342.0-rr),Color(0.06,0.12,0.1,0.18),2.0,true)
-	# 日/月光在水面拉出的倒影光柱，是“水”最直观的读法。
-	var beam_x:=float(PIER_OFFSETS[pier])+1074.0
-	var beam_col:=Color(0.80,0.86,1.0) if night else Color(1.0,0.94,0.72)
-	# 倒影光柱：越靠近观众越宽、越碎，由一层柔光与一层实芯叠出来。
-	var beam_rows:=54
-	for i in range(beam_rows):
-		var k:=float(i)/float(beam_rows-1)
-		var yy:=344.0+k*176.0
-		var bw:=(22.0+k*68.0)*(0.80+0.20*sin(clock*2.1+k*7.0))
-		var off:=sin(clock*1.6+k*5.0)*(2.0+k*7.0)
-		var flick:=(0.72+0.28*sin(clock*2.3+k*9.0))*(1.0-0.45*k)
-		draw_line(Vector2(beam_x-bw*0.5+off,yy),Vector2(beam_x+bw*0.5+off,yy),Color(beam_col.r,beam_col.g,beam_col.b,0.19*flick),2.6,true)
-		draw_line(Vector2(beam_x-bw*0.17+off,yy),Vector2(beam_x+bw*0.17+off,yy),Color(1.0,minf(beam_col.g+0.05,1.0),beam_col.b*0.96,0.20*flick),2.2,true)
-	# 最高光的一片碎光，落在光柱上端。
-	for i in range(7):
-		var sy:=348.0+float(i)*5.0
-		var sw:=(26.0-float(i)*2.4)*(0.7+0.3*sin(clock*3.0+float(i)))
-		draw_line(Vector2(beam_x-sw*0.5+sin(clock*2.0+float(i))*2.0,sy),Vector2(beam_x+sw*0.5,sy),Color(1.0,0.97,0.86,0.30-float(i)*0.03),1.6,true)
-	# 移动的波纹：远处短而细，近处长而粗，速度也随距离增加。
-	for i in range(42):
-		var k:=float(i)/41.0
-		var yy:=344.0+k*172.0
-		var xx:=fposmod(float(i)*173.0+clock*(6.0+k*10.0),1480.0)-100.0
-		var ww:=(18.0+k*66.0)*(0.6+0.4*sin(float(i)*2.1))
-		var aa:=0.10+0.07*sin(clock*1.7+float(i)*0.9)
-		draw_line(Vector2(xx,yy),Vector2(xx+ww,yy),Color(0.85,0.96,0.98,clampf(aa,0.03,0.22)),0.9+k*1.5,true)
-	# 缓行的焦散弧与点状高光。
-	for i in range(9):
-		var yy:=360.0+float(i)*19.0
-		var cx:=fposmod(clock*(9.0+float(i))+float(i)*213.0,1480.0)-100.0
-		draw_set_transform(Vector2(cx,yy),0,Vector2(1,0.34))
-		draw_arc(Vector2.ZERO,16.0+float(i)*3.4,0.12,PI-0.12,18,Color(0.82,0.96,0.97,0.10),1.2,true)
-		draw_set_transform(Vector2.ZERO)
-	for i in range(16):
-		var sx:=fposmod(float(i)*233.0+61.0,1240.0)+20.0
-		var sy:=348.0+fposmod(float(i)*77.0,150.0)
-		var tw:=0.5+0.5*sin(clock*(1.5+float(i%3)*0.4)+float(i)*1.3)
-		if tw>0.62:
-			_sparkle(Vector2(sx,sy),1.8+2.0*tw,Color(0.95,1.0,1.0,0.42*tw),clock*0.5)
-	# 零星的自然水花，让水面不只是一层贴图。
-	for i in range(5):
-		var a:=fposmod(clock*0.30+float(i)*0.23,1.0)
-		_draw_ripple(Vector2(fposmod(float(i)*311.0,1080.0)+90.0,362.0+float(i)*27.0),a,0.5)
+		var yy:=348.0+k*158.0
+		var bw:=(10.0+k*26.0)*(0.7+0.3*sin(clock*2.2+k*6.0))
+		var off:=sin(clock*1.8+k*5.0)*(2.0+k*5.0)
+		draw_line(Vector2(col_x-bw*0.5+off,yy),Vector2(col_x+bw*0.5+off,yy),Color(w.glint.r,w.glint.g,w.glint.b,0.16*(1.0-0.5*k)),2.0,true)
+	# 缓行的波纹：短横线，越近越长。
+	for i in range(24):
+		var k:=float(i)/23.0
+		var yy:=346.0+k*168.0
+		var xx:=fposmod(float(i)*181.0+clock*(5.0+k*9.0),1460.0)-90.0
+		var ww:=(14.0+k*54.0)*(0.6+0.4*sin(float(i)*2.1))
+		draw_line(Vector2(xx,yy),Vector2(xx+ww,yy),Color(w.ripple.r,w.ripple.g,w.ripple.b,0.09+0.05*k),0.9+k*1.3,true)
+	# 零星反光点与两处自然水花。
+	for i in range(10):
+		var sx:=fposmod(float(i)*257.0+71.0,1240.0)+20.0
+		var sy:=350.0+fposmod(float(i)*83.0,140.0)
+		var tw:=0.5+0.5*sin(clock*(1.6+float(i%3)*0.5)+float(i)*1.3)
+		if tw>0.6:
+			draw_line(Vector2(sx-3.0,sy),Vector2(sx+3.0,sy),Color(w.ripple.r,w.ripple.g,w.ripple.b,0.30*tw),1.4,true)
+	for i in range(2):
+		var a:=fposmod(clock*0.26+float(i)*0.5,1.0)
+		_draw_ripple(Vector2(360.0+float(i)*520.0,420.0+float(i)*46.0),a,0.5)
 
 func _draw_rain() -> void:
 	for i in range(72):
@@ -850,7 +857,7 @@ func _draw_rain() -> void:
 
 func _dock_tint(i: int) -> Color:
 	# 每块船板独立的色差：避免整条木台像一块塑料。
-	var base:=Color("7a4f2d")
+	var base:=Color("8a5c33")
 	var vary:=[0.0,0.02,-0.02,0.04,0.01,-0.03,0.05,0.02,-0.01,0.03,-0.02,0.0]
 	var d:=float(vary[i%vary.size()])
 	var col:=base.lightened(d) if d>0.0 else base.darkened(-d)
@@ -858,8 +865,40 @@ func _dock_tint(i: int) -> Color:
 	col.b=clampf(col.b-float((i*23)%5)*0.004,0.0,1.0)
 	return col
 
+func _draw_shore_sides(night: bool) -> void:
+	# 近岸两侧的沙岸：河面被两道沙嘴夹在中间，木台从中间伸出去。
+	# 画在木台之前，沙嘴正好收在台口两个角上，形成“岸边伸出的木台”这一原版视角。
+	var pal:=_desert_palette(night)
+	var top:=340.0
+	var bot:=603.0
+	for side_k in [-1,1]:
+		var sgn:=float(side_k)
+		var x0:=0.0
+		if sgn>0.0: x0=1280.0
+		var px:=func(a: float) -> float: return x0-sgn*a
+		# 填充用凸四边形（沙岸本体），岸线的波浪单独描边，避免凹多边形三角化出错。
+		draw_colored_polygon(PackedVector2Array([Vector2(px.call(0.0),top),Vector2(px.call(150.0),top),Vector2(px.call(312.0),bot),Vector2(px.call(0.0),bot)]),pal.sand)
+		var shore:=PackedVector2Array()
+		for i in range(9):
+			var k:=float(i)/8.0
+			shore.append(Vector2(float(px.call(lerpf(150.0,312.0,pow(k,1.22)))),lerpf(top,bot,k)))
+		draw_polyline(shore,pal.lit,2.6,true)
+		draw_polyline(PackedVector2Array(Array(shore).map(func(p: Vector2) -> Vector2: return p+Vector2(sgn*3.0,0))),pal.shade,2.4,true)
+		draw_line(Vector2(px.call(0.0),top+1.0),Vector2(px.call(150.0),top+1.0),pal.lit,2.2,true)
+		# 沙嘴上散点：枯草与卵石。
+		_grass_sprite(Vector2(px.call(70.0),398.0),46.0,pal.tint,sgn>0)
+		_grass_sprite(Vector2(px.call(44.0),470.0),34.0,pal.tint,sgn<0)
+		_grass_sprite(Vector2(px.call(126.0),512.0),28.0,pal.tint,sgn>0)
+		for i in range(9):
+			var k:=float(i)/8.0
+			var cx: float=px.call(18.0+lerpf(110.0,250.0,k))
+			var cy:=lerpf(top+14.0,bot-10.0,k)+float(i%2)*5.0
+			draw_circle(Vector2(cx,cy),2.2+float(i%3)*0.7,pal.rock)
+			draw_circle(Vector2(cx-0.7,cy-0.8),0.9,pal.lit)
+
 func _draw_dock(night: bool) -> void:
-	var dock_top:=603.0-WORLD_LIFT
+	# 本函数已在抬升变换内绘制，这里用未抬升的世界坐标（603 → 屏幕 521）。
+	var dock_top:=603.0
 	var planks:=12
 	# 透视船板：每块板单独着色，板缝上暗下亮，形成往前的收束感。
 	for i in range(planks):
@@ -870,81 +909,56 @@ func _draw_dock(night: bool) -> void:
 		var bot_a:=lerpf(-150.0,1430.0,t0)
 		var bot_b:=lerpf(-150.0,1430.0,t1)
 		var col:=_dock_tint(i)
-		if night: col=col.darkened(0.40).lerp(Color("2c3946"),0.22)
+		if night: col=col.darkened(0.42).lerp(Color("2c3946"),0.20)
 		elif rain: col=col.darkened(0.15).lerp(Color("4a5a5c"),0.16)
 		draw_colored_polygon(PackedVector2Array([Vector2(top_a,dock_top),Vector2(top_b,dock_top),Vector2(bot_b,800),Vector2(bot_a,800)]),col)
-		draw_line(Vector2(top_b,dock_top),Vector2(bot_b,800),Color(0.13,0.08,0.05,0.55),1.7,true)
-		draw_line(Vector2(top_b+1.7,dock_top+2.0),Vector2(bot_b+1.7,800),Color(0.96,0.79,0.53,0.10),1.0,true)
-		# 板面木纹：顺板缝方向的细长纹路，靠近板边的一道更明显。
-		for gi in range(5):
-			var u:=0.15+float(gi)*0.175
-			var bow:=2.2+float((i+gi)%3)
-			var pts:=PackedVector2Array([
-				Vector2(lerpf(top_a,top_b,u),dock_top+1.0),
-				Vector2(lerpf(top_a,top_b,u)+bow,dock_top+64.0),
-				Vector2(lerpf(bot_a,bot_b,u)-bow,700.0),
-				Vector2(lerpf(bot_a,bot_b,u),799.0)])
-			var gc:=Color(0.20,0.12,0.07,0.16) if gi!=2 else Color(0.98,0.86,0.66,0.07)
-			if night: gc=gc.darkened(0.3)
-			draw_polyline(pts,gc,1.3,true)
-		# 板口上沿的倒角：一条细分的高光让边缘不是硬切。
-		draw_line(Vector2(top_a+1.0,dock_top+0.8),Vector2(top_b-1.0,dock_top+0.8),Color(1.0,0.87,0.63,0.10),1.0,true)
-	# 横撑：三道，越近越粗，两端带铆钉。
-	var beams:=[0.20,0.50,0.82]
+		draw_line(Vector2(top_b,dock_top),Vector2(bot_b,800),Color(0.22,0.13,0.07,0.50),1.8,true)
+		draw_line(Vector2(top_b+1.8,dock_top+2.0),Vector2(bot_b+1.8,800),Color(0.98,0.84,0.60,0.09),1.0,true)
+		# 每块板只留一道木纹与一道倒角高光，保持原版那种干净的木色。
+		var u:=0.5
+		draw_line(Vector2(lerpf(top_a,top_b,u),dock_top+2.0),Vector2(lerpf(bot_a,bot_b,u),799.0),Color(0.26,0.15,0.08,0.14) if not night else Color(0.06,0.05,0.06,0.20),1.2,true)
+		draw_line(Vector2(top_a+2.0,dock_top+0.9),Vector2(top_b-2.0,dock_top+0.9),Color(1.0,0.88,0.66,0.11),1.0,true)
+	# 两道横撑：越近越粗。
+	var beams:=[0.34,0.72]
 	for bi in range(beams.size()):
 		var k:=float(beams[bi])
 		var yy:=lerpf(dock_top,800.0,k)
-		var lx:=lerpf(296.0,0.0,k)
-		var rx:=lerpf(984.0,1280.0,k)
-		var hh:=3.4+float(bi)*3.6
-		draw_rect(Rect2(lx,yy,rx-lx,hh),Color(0.18,0.11,0.07,0.52))
-		draw_line(Vector2(lx,yy),Vector2(rx,yy),Color(0.94,0.76,0.49,0.16),1.4,true)
-		for n in range(7):
-			var nx:=lerpf(lx+16.0,rx-16.0,float(n)/6.0)
-			draw_circle(Vector2(nx,yy+hh*0.5),1.5,Color(0.6,0.44,0.26,0.55))
-	# 风化痕迹、木结与钉眼。
-	for i in range(46):
-		var sx:=fposmod(float(i)*173.0+37.0,1280.0)
-		var sy:=dock_top+16.0+fposmod(float(i)*97.0,250.0)
-		var ln:=12.0+float((i*31)%38)
-		if sy+ln<796.0:
-			draw_line(Vector2(sx,sy),Vector2(sx+sin(float(i))*3.0,sy+ln),Color(0.17,0.10,0.06,0.15),1.2,true)
-	for i in range(9):
-		var kx:=fposmod(float(i)*211.0+83.0,1180.0)+50.0
-		var ky:=dock_top+44.0+fposmod(float(i)*131.0,220.0)
-		draw_set_transform(Vector2(kx,ky),0.0,Vector2(1.0,0.5))
-		draw_circle(Vector2.ZERO,4.6,Color(0.93,0.75,0.47,0.12))
-		draw_circle(Vector2.ZERO,3.4,Color(0.20,0.12,0.07,0.5))
-		draw_set_transform(Vector2.ZERO)
-	for i in range(14):
+		var lx:=lerpf(296.0,-150.0,k)
+		var rx:=lerpf(984.0,1430.0,k)
+		var hh:=4.0+float(bi)*4.0
+		draw_rect(Rect2(lx,yy,rx-lx,hh),Color(0.24,0.14,0.08,0.46))
+		draw_line(Vector2(lx,yy),Vector2(rx,yy),Color(0.96,0.80,0.54,0.14),1.4,true)
+	# 稀疏的风化痕与钉眼。
+	for i in range(18):
+		var sx:=fposmod(float(i)*211.0+37.0,1280.0)
+		var sy:=dock_top+20.0+fposmod(float(i)*97.0,240.0)
+		var ln:=10.0+float((i*31)%30)
+		if sy+ln<792.0:
+			draw_line(Vector2(sx,sy),Vector2(sx+sin(float(i))*2.5,sy+ln),Color(0.22,0.13,0.07,0.13),1.2,true)
+	for i in range(10):
 		var nx:=float((i*149+61)%1240)+20.0
-		var ny:=dock_top+30.0+fposmod(float(i)*163.0,200.0)
-		draw_circle(Vector2(nx,ny),1.3,Color(0.72,0.58,0.36,0.5))
+		var ny:=dock_top+28.0+fposmod(float(i)*163.0,210.0)
+		draw_circle(Vector2(nx,ny),1.4,Color(0.74,0.60,0.38,0.45))
 	# 台口前沿：深色主梁压在船板上，保留原深色边缘的读法。
 	draw_line(Vector2(296,dock_top),Vector2(984,dock_top),Color("3b2416"),7.0,true)
-	draw_line(Vector2(296,dock_top-5),Vector2(984,dock_top-5),Color("d8a760"),2.2,true)
-	for i in range(3):
-		draw_rect(Rect2(296.0-float(i)*10.0,dock_top+2.0,688.0+float(i)*20.0,3.0),Color(0.05,0.03,0.02,0.10))
+	draw_line(Vector2(296,dock_top-5),Vector2(984,dock_top-5),Color("e0b06c"),2.2,true)
 	# 两侧木桩与缆绳。
 	for sx in [288.0,992.0]:
-		var top:=dock_top-70.0
-		draw_rect(Rect2(sx-11.0,top+6.0,22.0,100.0),Color(0.08,0.05,0.03,0.32))
-		draw_rect(Rect2(sx-9.0,top,18.0,98.0),Color("4a2d1b"))
-		draw_rect(Rect2(sx-6.0,top+2.0,11.0,94.0),Color("a47447"))
-		draw_rect(Rect2(sx-6.0,top+2.0,4.0,94.0),Color("c9985f"))
-		draw_circle(Vector2(sx,top),10.0,Color("6f4529"))
-		draw_circle(Vector2(sx,top-2.0),5.0,Color("e0b373"))
-		var sag:=9.0
-		draw_polyline(PackedVector2Array([Vector2(sx-2.0,top+30.0),Vector2(sx-42.0,top+34.0+sag),Vector2(sx-80.0,top+30.0)]),Color("c09a63"),2.0,true)
-		draw_polyline(PackedVector2Array([Vector2(sx+2.0,top+58.0),Vector2(sx+44.0,top+62.0+sag),Vector2(sx+82.0,top+58.0)]),Color("c09a63"),2.0,true)
-		for r in range(3):
-			draw_arc(Vector2(sx,top+76.0+float(r)*4.0),9.0-float(r)*1.6,0,TAU,14,Color("8a5f33"),1.6,true)
-	draw_rect(Rect2(0,762,1280,38),Color(0.04,0.03,0.02,0.22))
+		var top:=dock_top-62.0
+		draw_rect(Rect2(sx-10.0,top+6.0,20.0,92.0),Color(0.10,0.06,0.03,0.28))
+		draw_rect(Rect2(sx-8.0,top,16.0,90.0),Color("4a2d1b"))
+		draw_rect(Rect2(sx-5.0,top+2.0,10.0,86.0),Color("a47447"))
+		draw_rect(Rect2(sx-5.0,top+2.0,4.0,86.0),Color("c9985f"))
+		draw_circle(Vector2(sx,top),9.0,Color("6f4529"))
+		draw_circle(Vector2(sx,top-2.0),4.6,Color("e0b373"))
+		var sag:=8.0
+		draw_polyline(PackedVector2Array([Vector2(sx-2.0,top+28.0),Vector2(sx-40.0,top+32.0+sag),Vector2(sx-76.0,top+28.0)]),Color("c09a63"),2.0,true)
 	# 主角脚下的软阴影与接触面。
 	draw_set_transform(HERO_FOOT,0,Vector2(1,0.30))
-	draw_circle(Vector2.ZERO,88,Color(0.05,0.05,0.04,0.30))
-	draw_circle(Vector2.ZERO,52,Color(0.04,0.04,0.03,0.28))
+	draw_circle(Vector2.ZERO,80,Color(0.10,0.07,0.04,0.28))
+	draw_circle(Vector2.ZERO,46,Color(0.09,0.06,0.04,0.26))
 	draw_set_transform(Vector2.ZERO)
+
 
 func _draw_scene() -> void:
 	var night:=Data.is_night(int(g.time_minutes))
@@ -954,6 +968,7 @@ func _draw_scene() -> void:
 	_draw_dunes(night)
 	_draw_bank(night)
 	_draw_water(night)
+	_draw_shore_sides(night)
 	draw_set_transform(Vector2.ZERO)
 	if rain: _draw_rain()
 	draw_set_transform(Vector2(0.0,-WORLD_LIFT))

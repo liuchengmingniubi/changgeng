@@ -44,11 +44,24 @@ func run() -> void:
 	f.queue_redraw()
 	var ready_shot: Image=await snap("res://previews/v033/fishing_ready.png")
 	# 持竿与抬高机位的像素回归（1280x800、白昼、最终机位）：
-	# 1) 竿在人物前景层：右手处不再是肤色覆盖，而是名匠竿的浅金高光压在手上。
-	var palm:=ready_shot.get_pixel(677,659)
-	var grip_glint:=ready_shot.get_pixel(676,658)
-	assert(grip_glint.r>0.92 and grip_glint.g>0.84 and grip_glint.b<0.68,"rod highlight should sit over right hand: %s"%grip_glint)
-	assert(not (palm.r>190.0/255.0 and palm.r-palm.g>36.0/255.0 and palm.g-palm.b>30.0/255.0),"skin must no longer paint over the rod: %s"%palm)
+	# 1) 竿在人物前景层、且只是一截短手竿：扫描人物上方的鎏金竿身，
+	#    竿顶离脚底不超过 230px，横向跨度不超过 270px。
+	var gold:=0
+	var gx0:=9999; var gx1:=-1; var gy0:=9999; var gy1:=-1
+	for y in range(430,640):
+		for x in range(520,820):
+			var c:=ready_shot.get_pixel(x,y)
+			if c.r>0.85 and c.g>0.68 and c.b<0.62 and c.r-c.b>0.25:
+				gold+=1
+				gx0=mini(gx0,x); gx1=maxi(gx1,x); gy0=mini(gy0,y); gy1=maxi(gy1,y)
+	print("rod bbox x=%d..%d y=%d..%d (%d px)"%[gx0,gx1,gy0,gy1,gold])
+	assert(gold>=8,"rod should be visible above the hero, got %d gold px"%gold)
+	assert(604-gy0<230,"rod should sit just above the hands: top y=%d"%gy0)
+	assert(gx1-gx0<320,"rod should stay short: span %d px"%(gx1-gx0))
+	var hand:=Vector2(640.0,530.0)
+	var rod_len:=float((f._tip_and_points(hand)[1] as Vector2).distance_to(hand))
+	assert(rod_len<210.0,"rod geometry should stay short: %.1f px"%rod_len)
+	print("rod length %.0f px"%rod_len)
 	# 2) 世界整体上提 82px：旧水面高度 y=340 上方、现 y=260 已是蓝绿色河水而非天空。
 	var upper_water:=ready_shot.get_pixel(400,260)
 	assert(upper_water.b>upper_water.r+35.0/255.0,"raised waterline not visible at y=260: %s"%upper_water)

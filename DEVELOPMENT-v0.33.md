@@ -237,3 +237,39 @@ $env:APPDATA = Join-Path $PWD '_userdata'
 - 世界层仍是同一个 `CanvasItem` 的 `_draw()`，每帧约 600–700 个绘图原语，没有新增节点、没有每帧遍历、没有分配大数组，`queue_redraw()` 的触发时机与旧版一致；水纹、云、芦苇的动效都只依赖 `clock` 的三角函数。
 - 已知问题：本执行环境无法把截图当图像回看，构图与配色只能用像素统计 + ASCII 灰度判断，最终观感请打开 `previews/v033/art_day.png`、`art_night.png`、`art_rain.png` 与 `fishing_ready.png` 实机确认。
 - 本轮文件：`village_fishing.gd`、新增 `tests/capture_fishing_art.gd`、`previews/v033/art_{day,dusk,night,rain}.png`、`previews/v033/fishing_{ready,craft,fight,cast,bite,catch_leap,catch}.png` 重出、本开发日志。未改动 ChatGPT 的工作目录、素材与数值表。
+
+## 实机美术修订第四轮：沙漠水岸、短手竿与机位贴近水面（2026-12-27，用户反馈“背景以沙漠为主、两边补沙漠、钓竿太长、人物更靠近河流”）
+
+### 1. 改回原版平涂画风，沙漠做主角
+
+- 天空由 26 段渐变改回 **三档平涂**（`5c9cb9 → 8fbcc8 → d5d8b9`），雨/夜/黄昏各三档；只保留 16 颗夜星、3 团贴地云、3 只飞鸟。
+- 对岸改成 **两道平涂沙埂 + 沙原**：远脊 `b9855c`、近脊 `c89a68`、沙原 `d6ae7d`，脊线受光 `f2d9aa`；沙埂上再叠 4 座 `village_desert_decor.gd` 的 `sand-rise` 沙丘（与地图同一张素材）、右侧一座半塌烽燧、7 丛枯草与 10 块碎石。
+- 新增 `_draw_shore_sides()`：从水线（世界 y=340）到台口（y=603）在左右各铺一条沙嘴，岸线 9 点折线描湿沙暗边，嘴内散枯草与卵石。人在台口正中，河面被两道沙岸夹住，符合“站在岸边木台上钓鱼”的原版视角。
+- 水面去掉整条光柱与 26 段渐变，改 9 段平涂 + 水线 + 倒影 + 碎金 + 波纹（`_water_palette`）。
+
+### 2. 钓竿缩短、机位贴到水边
+
+- `_tip_and_points()` 竿长 `308 → 158`（蓄力 `318 → 168`），竿尾 `44 → 26`；竿仍画在人物之后（前景层），只探出一截手竿，不再横跨半个屏幕。
+- `HERO_FOOT` 由 `(640,732)` 提到 **`(640,604)`**：脚底正好落在台口（屏幕 y=521）下方，人物站到水边，鱼线与浮标都在近景。
+- 木台每板只留一道木纹 + 一道倒角高光、两道横撑、台口前沿 `3b2416` 主梁 + `e0b06c` 亮边，木色统一到 `#8a5c33`。
+
+### 3. 本轮定位并修掉的两个真实 bug
+
+1. **木台被抬了两次**：`_draw_dock()` 在 `draw_set_transform(0,-WORLD_LIFT)` 里绘制，却又把 `dock_top` 写成 `603.0-WORLD_LIFT`，台面整体高了 82px、压住河面。改为 `dock_top:=603.0`（变换内用未抬升世界坐标），屏幕台口回到 y=521 并压回原有的深色主梁。
+2. **地平线漏出一条脏色带**：`_ramp(stops,1.0)` 在 `f == last` 时 `floor(f)` 等于 `last`，分数变 0，返回的是**倒数第二档**颜色；天空最下一档因此没铺到沙埂顶，150–164px 之间透出地图地面（深褐）。`_ramp()` 加 `minf(..., float(last)-0.0001)` 修正，并改为“先整片铺最暖一档、再叠分带”，天空下缘缝隙彻底消失。
+
+### 4. 验收断言同步更新
+
+`tests/capture_fishing_art.gd` 改为按“沙漠平涂”验收：最干净一列天空色变 ≤ 8 次、顶档偏蓝且地平线档偏暖；左右两角 `(60/1220, 400)` 必为沙色（`r > b+0.10`、`r > 0.45`）；对岸 `(200,236)` 沙色且不偏绿；水线 `(400,260)` 偏蓝；木台接缝行改 `y=600`（实拍 26 次跳变）；`_tip_and_points()` 竿长 < 210px（实测 158）；`HERO_FOOT.y ≤ 620`（604）。`tests/capture_fishing_v33.gd` 把原来写死手掌像素的断言换成“竿身鎏金像素扫描 + 竿长几何断言”，并保留抬水线 `y=260`、台口 `y=518` 两条回归。
+
+### 5. 验证结果
+
+- `--headless --script res://tests/fishing_gear_v33.gd` → 8 条 `PASS`（exit 0）；
+- `--headless --script res://tests/fishing_v31.gd` → `PASS 3 piers, casts, fights, …`（exit 0）；
+- 非无头 `tests/capture_fishing_art.gd` → `PASS day art: 2 band steps / 3 tones at x=250, 26 plank seams, rod 158px, hero foot y=604` + `PASS dusk / night / rain variants`；
+- 非无头 `tests/capture_fishing_v33.gd` → `rod length 158 px` + `PASS raised camera and right-hand grip pixels` + `PASS foreground rod, catch card and reward state`。
+
+### 6. 已知问题
+
+- 本轮仍无法在本机回看图像，构图只能用像素取样 + ASCII 灰度判断；沙漠水岸的具体配色与疏密请打开 `previews/v033/art_day.png`、`art_night.png`、`art_rain.png`、`fishing_ready.png` 验收。
+- 沙嘴岸线是直线段 + 抖动散点，若要更“手绘”的弯折，可在 `_draw_shore_sides()` 的 `shore` 采样点里加扰动量。
