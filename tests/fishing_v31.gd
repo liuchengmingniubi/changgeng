@@ -54,14 +54,20 @@ func run() -> void:
 			if f.state==Fishing.RESULT: break
 		var item: String=Fishing.Art.COLORS.keys()[f.fish]
 		assert(g.inventory.get(item,0)>0 and f.result.contains("钓到"))
+		var reward:Dictionary=f.catch_reward
+		assert(not reward.is_empty() and str(reward.get("id",""))==item)
+		assert(int(reward.get("cm",0))>0 and int(reward.get("price",0))==Fishing.Data.price(f.fish))
+		assert(reward.has("is_new") and reward.has("is_record") and reward.get("at") is Vector2, "钓获反馈数据应包含鱼种、纪录、价格与水面起点")
 		var count: int=g.inventory[item]
 		f.land_fish()
 		assert(g.inventory[item]==count)
 		f.phase(Fishing.FIGHT)
+		assert(f.catch_reward.is_empty())
 		f.held=true
 		f.tension=0.999
 		f.step(0.03,0)
 		assert(f.result.contains("绷断") and g.inventory[item]==count)
+		assert(f.catch_reward.is_empty(), "脱钩失败不应残留上一尾鱼的结算数据")
 		g.modal.hide()
 		var before: float=f.clock
 		f._process(0.1)

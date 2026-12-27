@@ -15,7 +15,6 @@ const HERO_FOOT:=Vector2(640.0,732.0)
 const HERO_ZOOM_NEAR:=2.0
 const HERO_ZOOM_FAR:=2.5
 const FISH_GRIP_LOCAL:=Vector2(182.0,240.0)
-const FISH_HAND_PATCH:=Rect2(173.0,230.0,20.0,21.0)
 ## 抬高机位：远山、岸线、河面、木台等世界图元一起上提，天空与 UI 保持原位。
 const WORLD_LIFT:=82.0
 
@@ -33,6 +32,7 @@ var pull:=0.0
 var held:=false
 var fish:=0
 var result:=""
+var catch_reward:Dictionary={}
 var rain:=false
 var rng:=RandomNumberGenerator.new()
 
@@ -104,6 +104,9 @@ func _build_ui() -> void:
 func phase(next: int) -> void:
 	state=next
 	t=0
+	# 离开结算画面时同时清空鱼获展示数据，避免下一轮操作误用上一尾鱼。
+	if next!=RESULT:
+		catch_reward={}
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree(): return
@@ -158,8 +161,12 @@ func effective_power() -> float:
 func _weights_now(source_bait: String = "") -> Array[float]:
 	var rod:=Gear.active_rod(g)
 	var lure:=int(Gear.stats(rod).lure) if rod!="" else 0
-	var bait:=source_bait if source_bait!="" else bait_id
-	if bait=="" or int(g.inventory.get(bait,0))<=0:
+	var bait:=bait_id
+	if source_bait!="":
+		# 显式传入的是“这一竿已经用掉的饵”：最后一枚饵抛出后库存为 0，
+		# 仍必须按这枚饵计算本竿的出鱼权重。
+		bait=source_bait
+	elif bait=="" or int(g.inventory.get(bait,0))<=0:
 		bait=""
 	return Data.weights(pier,Data.is_deep(_effective_power()),rain,Data.is_night(int(g.time_minutes)),bait,lure)
 
@@ -279,7 +286,13 @@ func press(down: bool) -> void:
 		bait_used=bait
 		var stats:=Gear.stats(rod)
 		bait_saved=rng.randf()<float(stats.save)/100.0
-		if not bait_saved: Gear.consume_bait(g,bait)
+		if not bait_saved:
+			var consumed:=Gear.consume_bait(g,bait)
+			if consumed:
+				# 抛竿扣饵后立即同步分页背包与 HUD，保证界面不显示旧数量、存档不滞后。
+				g.bag_stacks.sync(g)
+				g.update_hud()
+				g.mark_dirty()
 		bait_id=Gear.active_bait(g)
 		fish=pick(bait_used)
 		wait_time=rng.randf_range(1.8,4.1)
@@ -289,8 +302,9 @@ func pick(bait: String = "") -> int:
 	var w: Array[float]=_weights_now(bait)
 	return Data.pick(rng,w)
 
-func finish(message: String) -> void:
+func finish(message: String, reward: Dictionary = {}) -> void:
 	result=message
+	catch_reward=reward
 	phase(RESULT)
 	queue_redraw()
 
@@ -303,15 +317,27 @@ func land_fish() -> void:
 	var cm:=rng.randi_range(11,26)+fish*5+roundi(power*10)
 	var book: Dictionary=g.flags.get("river_book",{})
 	var entry: Array=book.get(id,[0,0])
+	var was_new:=int(entry[0])<=0
+	var was_record:=not was_new and cm>int(entry[1])
+	var reward:={
+		"id":id,
+		"index":fish,
+		"cm":cm,
+		"price":Data.price(fish),
+		"is_new":was_new,
+		"is_record":was_record,
+		"saved":bait_saved,
+		"at":_bobber_target(),
+	}
 	book[id]=[int(entry[0])+1,maxi(int(entry[1]),cm)]
 	g.flags.river_book=book
 	g.inventory[id]=int(g.inventory.get(id,0))+1
 	g.bag_stacks.sync(g)
 	g.play_sound("pickup")
-	finish("钓到%s  ·  %d 厘米%s"%[id,cm,"  ·  省饵" if bait_saved else ""])
+	finish("钓到%s  ·  %d 厘米%s"%[id,cm,"  ·  省饵" if bait_saved else ""],reward)
 	if pier==1 and g.story_events.Shoes.stage(g)==2:
 		g.story_events.Shoes.advance(g,2,"钓线钩起一包油布，内有五色蜡线。带给冯厚。")
-		finish("鱼线带起油布包，交给冯厚")
+		finish("鱼线带起油布包，交给冯厚",reward)
 	g.update_hud()
 	g.mark_dirty()
 
@@ -419,8 +445,13 @@ func _draw_rod(hand: Vector2) -> Vector2:
 	var pts: Array=built[0]
 	var tip: Vector2=built[1]
 	var dir: Vector2=built[2]
-	# 手后握柄：从掌心向下探出一截，竿不再“凭空长在手上”。
 	var butt:=hand-dir*44.0
+	# 竿整体压在人物前景之上：先投一层偏右下的软影，保持握柄与竿身的前后层次。
+	for i in range(pts.size()-1):
+		var shadow_k:=1.0-float(i)/(pts.size()-1)*0.62
+		draw_line(pts[i]+Vector2(3.8,5.2),pts[i+1]+Vector2(3.8,5.2),Color(0.04,0.05,0.05,0.30),7.8*shadow_k+1.6,true)
+	draw_line(butt+Vector2(3.6,4.8),hand+Vector2(3.6,4.8),Color(0.04,0.05,0.05,0.24),9.5,true)
+	# 手后握柄：从掌心向下探出一截，竿不再“凭空长在手上”。
 	draw_line(butt,hand,Color("2c2118"),8.8,true)
 	draw_line(butt,hand,palette.wrap,6.2,true)
 	draw_line(butt-Vector2(1.0,0.8),hand-Vector2(1.0,0.8),palette.light,1.35,true)
@@ -466,6 +497,12 @@ func _draw_rod(hand: Vector2) -> Vector2:
 		for i in range(3):
 			draw_circle(pts[8+i*2]+Vector2(4,-2),1.3,Color("fff2b5"))
 	draw_arc(tip,3.1,-PI*0.5,PI*1.5,12,Color("ead7a2"),1.5,true)
+	if state==BITE:
+		var pulse:=0.5+0.5*sin(clock*24.0)
+		draw_circle(tip,10.0+4.0*pulse,Color(1.0,0.86,0.45,0.18))
+		_sparkle(tip,7.0+5.0*pulse,Color(1.0,0.92,0.62,0.92),clock*0.8)
+	elif state==FIGHT:
+		draw_circle(tip,7.0,Color(1.0,0.86,0.45,0.12))
 	return tip
 
 func _bobber_target() -> Vector2:
@@ -478,9 +515,10 @@ func _draw_line_and_bobber(tip: Vector2) -> void:
 	if state in [READY,RESULT]: return
 	var target:=_bobber_target()
 	var pos:=target
+	var cast_k:=0.0
 	if state==CAST:
-		var k:=clampf(t/0.52,0.0,1.0)
-		pos=tip.lerp(target,k)-Vector2(0,112.0*sin(k*PI))
+		cast_k=clampf(t/0.52,0.0,1.0)
+		pos=tip.lerp(target,cast_k)-Vector2(0,112.0*sin(cast_k*PI))
 	elif state==WAIT:
 		pos+=Vector2(sin(clock*2.1)*2.2,sin(t*5.0)*3.0+maxf(0.0,sin(t*9.0))*5.0)
 	elif state==BITE:
@@ -489,30 +527,69 @@ func _draw_line_and_bobber(tip: Vector2) -> void:
 		pos+=Vector2(pull*82.0,sin(clock*3.2)*5.0)
 	var sag:=22.0 if state in [WAIT,BITE] else (16.0+18.0*(1.0-clampf(tension,0.0,1.0)) if state==FIGHT else 6.0)
 	var mid:=tip.lerp(pos,0.52)+Vector2(0,sag)
-	draw_polyline(PackedVector2Array([tip,mid,pos]),Color("fff8dac0"),1.7,true)
-	if state==CAST or state==WAIT or state==BITE or state==FIGHT:
-		# 浮标周围的涟漪。
-		for i in range(2):
-			var a:=fposmod(clock*1.15+i*0.5,1.0)
-			draw_set_transform(pos,0,Vector2(1,0.38))
-			draw_arc(Vector2.ZERO,9.0+38.0*a,0,TAU,30,Color(0.9,1.0,1.0,0.65*(1.0-a)),2.2,true)
-			draw_set_transform(Vector2.ZERO)
-		draw_line(pos-Vector2(0,30),pos-Vector2(0,7),Color("f3ead6"),4.5,true)
-		draw_circle(pos-Vector2(0,18),7.0,Color("e84f30"))
-		draw_circle(pos-Vector2(0,27),5.5,Color("fff2d0"))
-		draw_circle(pos-Vector2(0,18),7.0,Color("6e261d"),false,1.3)
-		if state in [WAIT,BITE,FIGHT]:
-			draw_arc(pos+Vector2(0,12),14,0.15*PI,0.85*PI,12,Color(0.9,1,1,0.55),2.0,true)
-		if state in [FIGHT,WAIT,BITE]:
-			# 水面下若隐若现的鱼影。
-			var shadow_pos:=pos+Vector2(pull*36.0+sin(clock*1.7)*9.0,22.0+sin(clock*2.4)*4.0)
-			Art.paint(self,Data.NAMES[fish],shadow_pos,1.42,true)
-		if state==FIGHT:
-			Art.paint(self,Data.NAMES[fish],pos+Vector2(pull*26.0,31.0),1.25)
-		if state==BITE:
-			words(pos-Vector2(44,58),"咬钩了！",25,Color("ffe17b"))
-		if state==WAIT:
-			words(pos+Vector2(26,-34),"试饵…",15,Color("e8f2df"))
+	var line_color:=Color("fff8dac0")
+	if state==FIGHT:
+		line_color=Color("fff4d2").lerp(Color("ffbf6e"),0.35*clampf(tension,0.0,1.0))
+	draw_polyline(PackedVector2Array([tip,mid,pos]),line_color,1.7,true)
+	if state==CAST:
+		# 抛投拖尾：只跟随飞行中的浮标。
+		for i in range(1,4):
+			var trail_k:=clampf(cast_k-float(i)*0.045,0.0,1.0)
+			var trail:=tip.lerp(target,trail_k)-Vector2(0,112.0*sin(trail_k*PI))
+			draw_circle(trail+Vector2(0,-10),5.0-float(i)*1.25,Color(0.98,0.93,0.78,0.22-float(i)*0.05))
+		# 浮标仍在线弧上时，水圈只出现在落点，作为提前荡开的落水预兆。
+		var land:=clampf((cast_k-0.68)/0.32,0.0,1.0)
+		if land>0.0:
+			_draw_ripple(target,land,1.0)
+			if land<1.0:
+				for i in range(6):
+					var sx:=float(i)*17.0-42.5
+					var hop:=sin(land*PI)*16.0*(0.6+float(i%3)*0.25)
+					draw_circle(target+Vector2(sx,-hop),2.6-float(i%2)*0.6,Color(0.86,0.97,1.0,0.75*(1.0-land)))
+	# 浮标（飞行、等待、咬钩与搏鱼都画）。
+	draw_line(pos-Vector2(0,30),pos-Vector2(0,7),Color("f3ead6"),4.5,true)
+	draw_circle(pos-Vector2(0,18),7.0,Color("e84f30"))
+	draw_circle(pos-Vector2(0,27),5.5,Color("fff2d0"))
+	draw_circle(pos-Vector2(0,18),7.0,Color("6e261d"),false,1.3)
+	if state in [WAIT,BITE,FIGHT]:
+		# 只有浮标真正入水才画涟漪；CAST 的浮标还在空中，不能套水圈。
+		var wake:=1.0
+		if state==BITE: wake=1.35
+		elif state==FIGHT: wake=1.25+0.25*clampf(tension,0.0,1.0)
+		for i in range(2 if state==WAIT else 3):
+			var a:=fposmod(clock*(1.15+(0.4 if state==BITE else 0.0))+i*0.5,1.0)
+			_draw_ripple(pos,a,wake*0.82)
+		draw_arc(pos+Vector2(0,12),14,0.15*PI,0.85*PI,12,Color(0.9,1,1,0.55),2.0,true)
+	if state in [FIGHT,WAIT,BITE]:
+		# 水面下若隐若现的鱼影。
+		var shadow_pos:=pos+Vector2(pull*36.0+sin(clock*1.7)*9.0,22.0+sin(clock*2.4)*4.0)
+		Art.paint(self,Data.NAMES[fish],shadow_pos,1.42,true)
+	if state==FIGHT:
+		Art.paint(self,Data.NAMES[fish],pos+Vector2(pull*26.0,31.0),1.25)
+		# 搏鱼水花：张力越高，浮标周围飞溅的水珠越密。
+		for i in range(6):
+			var wave:=0.5+0.5*sin(clock*8.0+i*1.9)
+			var drop:=pos+Vector2(float(i%3)*13.0-13.0+sin(clock*4.0+i)*3.0,-18.0-wave*22.0-float(i%2)*5.0)
+			draw_circle(drop,1.8+0.6*wave,Color(0.88,0.97,1.0,0.35+0.4*wave))
+		for i in range(4):
+			var side:=float(i)-1.5
+			var fan:=pos+Vector2(side*22.0+sin(clock*3.0+i)*3.0,21.0+absf(side)*3.0)
+			draw_line(fan,fan+Vector2(side*15.0,-16.0-6.0*sin(clock*7.0+i)),Color(0.92,0.98,1.0,0.35+0.25*tension),2.0,true)
+	if state==BITE:
+		var pulse:=0.5+0.5*sin(clock*24.0)
+		draw_circle(pos+Vector2(0,8),18.0+pulse*7.0,Color(1.0,0.86,0.45,0.16))
+		var banner_y:=pos.y-106.0+sin(clock*24.0)*3.0
+		var banner:=Rect2(pos.x-84.0,banner_y,168,44)
+		draw_style_box(Wood.card("4f2717","ffd56e",11),banner)
+		draw_string(g.font,Vector2(banner.position.x,banner.position.y+32.0),"咬 钩 了 ！",HORIZONTAL_ALIGNMENT_CENTER,168,26,Color("ffe6a0"))
+	if state==WAIT:
+		words(pos+Vector2(26,-34),"试饵…",15,Color("e8f2df"))
+
+func _draw_ripple(at: Vector2, a: float, strength: float = 1.0) -> void:
+	if a<0.0 or a>=1.0: return
+	draw_set_transform(at,0,Vector2(1,0.38))
+	draw_arc(Vector2.ZERO,9.0+52.0*a*strength,0,TAU,30,Color(0.9,1,1,0.65*(1.0-a)*minf(strength,1.2)),2.2+0.7*strength,true)
+	draw_set_transform(Vector2.ZERO)
 
 func _draw_scene() -> void:
 	var night:=Data.is_night(int(g.time_minutes))
@@ -637,21 +714,151 @@ func _draw_hero() -> Vector2:
 		draw_texture_rect_region(av.map_texture,destination,region)
 	return hand
 
-func _draw_grip_hand() -> void:
-	# 竿画完后把右手这一小块原图像素盖回去，让虎口/手指真正压在竿身上。
-	var av=g.actor_visual
-	if av.map_texture==null or _hero_region.size.x<=0.0 or _hero_destination.size.x<=0.0:
+func _sparkle(at: Vector2, r: float, col: Color, rot: float = 0.0) -> void:
+	var pts:=PackedVector2Array()
+	for i in range(8):
+		var ang:=rot+float(i)*PI*0.25
+		var rr:=r if i%2==0 else r*0.24
+		pts.append(at+Vector2(cos(ang),sin(ang))*rr)
+	draw_colored_polygon(pts,col)
+
+func _draw_catch_splash(at: Vector2, tt: float) -> void:
+	# 鱼被提出水面：同心水纹、白色水沫与飞溅的水珠。
+	var splash:=clampf(tt/0.95,0.0,1.0)
+	if splash<1.0:
+		for i in range(3):
+			var ring_a:=clampf(splash*1.15-float(i)*0.14,0.0,0.985)
+			if ring_a>0.0:
+				_draw_ripple(at,ring_a,1.25-float(i)*0.15)
+		var foam:=1.0-splash
+		draw_set_transform(at,0,Vector2(1,0.4))
+		draw_circle(Vector2.ZERO,16.0+32.0*splash,Color(0.9,0.98,1.0,0.30*foam))
+		draw_set_transform(Vector2.ZERO)
+	var drop_k:=clampf(tt/0.85,0.0,1.0)
+	if drop_k<1.0:
+		for i in range(12):
+			var side:=float(i)/11.0-0.5
+			var vx:=side*205.0+sin(float(i)*1.7)*20.0
+			var vy:=-150.0-float(i%4)*28.0+30.0*absf(side)
+			var p:=at+Vector2(vx*drop_k,vy*drop_k+330.0*drop_k*drop_k)
+			if p.y<at.y+14.0:
+				draw_circle(p,2.0+float(i%3)*0.5,Color(0.86,0.97,1.0,0.85*(1.0-drop_k)))
+
+func _draw_catch_feedback() -> void:
+	# 钓获的结算演出：由水面跃起 → 收入木匣式鱼获卡 → 展示名称、体长、市价与纪录。
+	if state!=RESULT or catch_reward.is_empty():
 		return
-	var scale_:=_hero_destination.size.x/_hero_region.size.x
-	var src:=Rect2(_hero_region.position+FISH_HAND_PATCH.position,FISH_HAND_PATCH.size)
-	var dst:=Rect2(_hero_destination.position+FISH_HAND_PATCH.position*scale_,FISH_HAND_PATCH.size*scale_)
-	draw_texture_rect_region(av.map_texture,dst,src)
+	var fish_id:=str(catch_reward.get("id",""))
+	if not Art.COLORS.has(fish_id):
+		return
+	var tt:=t
+	var at: Vector2=catch_reward.get("at",Vector2(640,360))
+	var center:=Vector2(640,298)
+	var appear:=smoothstep(0.34,0.64,tt)
+	# 压暗背景，让鱼获成为视觉焦点。
+	draw_rect(Rect2(0,0,1280,800),Color(0.02,0.08,0.1,0.16*appear))
+	# 金橙色放射光在木匣后缓慢转动，约两秒后收束为常驻展示卡。
+	if appear>0.0:
+		var ray_alpha:=0.20*clampf(1.0-clampf((tt-1.2)/1.0,0.0,1.0),0.0,1.0)*appear
+		if ray_alpha>0.001:
+			for i in range(18):
+				var ang:=float(i)*TAU/18.0+sin(clock*0.35+i*0.7)*0.06
+				var inner:=184.0+10.0*sin(tt*2.0+i*1.1)
+				var outer:=inner+56.0+34.0*(0.5+0.5*sin(i*1.9+tt*2.4))
+				var dir:=Vector2(cos(ang),sin(ang))
+				var side:=Vector2(-dir.y,dir.x)
+				var ray_col:=Color(1.0,0.86,0.5,ray_alpha) if i%2==0 else Color(1.0,0.69,0.32,ray_alpha*0.75)
+				draw_colored_polygon(PackedVector2Array([center+dir*inner-side*5.0,center+dir*inner+side*5.0,center+dir*outer+side*15.0,center+dir*outer-side*15.0]),ray_col)
+	# 出水水花与跃起的鱼。
+	_draw_catch_splash(at,tt)
+	var fly:=clampf(tt/0.48,0.0,1.0)
+	if fly<1.0:
+		var e:=1.0-pow(1.0-fly,2.4)
+		var p:=at.lerp(center+Vector2(0,-14.0),e)+Vector2(0,-sin(fly*PI)*118.0)
+		draw_circle(p,52.0,Color(1.0,0.87,0.45,0.13*(1.0-fly*0.45)))
+		draw_set_transform(p,lerp(-0.85,0.10,e)+sin(clock*8.0)*0.04,Vector2.ONE)
+		Art.paint(self,fish_id,Vector2.ZERO,2.6-fly*0.35)
+		draw_set_transform(Vector2.ZERO)
+	if appear<=0.0:
+		return
+	# 弹入的木匣卡片。卡内边线、铜钉与青底金边沿用现有“市井木匣”视觉语言。
+	var pop:=0.88+0.12*appear+0.03*sin(clampf((tt-0.34)/0.4,0.0,1.0)*PI)
+	var half:=Vector2(218.0,154.0)*pop
+	var card:=Rect2(center-half,half*2.0)
+	draw_circle(center,176.0,Color(1.0,0.82,0.4,0.055*appear))
+	draw_style_box(Wood.card("123437","edc372",18),card)
+	draw_rect(card.grow(-9.0),Color(0.95,0.78,0.46,0.28),false,1.0)
+	Wood.rivet(self,card.position+Vector2(22,22),4.2)
+	Wood.rivet(self,Vector2(card.end.x-22,card.position.y+22),4.2)
+	Wood.rivet(self,Vector2(card.position.x+22,card.end.y-22),4.2)
+	Wood.rivet(self,card.end-Vector2(22,22),4.2)
+	if appear<0.55:
+		return
+	var alpha:=clampf((appear-0.55)/0.45,0.0,1.0)
+	# 标题。
+	var title_x:=card.position.x
+	var title_y:=card.position.y+52.0
+	draw_string_outline(g.font,Vector2(title_x,title_y),"上 钩 了 ！",HORIZONTAL_ALIGNMENT_CENTER,card.size.x,31,5,Color(0.12,0.06,0.03,alpha))
+	draw_string(g.font,Vector2(title_x,title_y),"上 钩 了 ！",HORIZONTAL_ALIGNMENT_CENTER,card.size.x,31,Color(1.0,0.86,0.5,alpha))
+	draw_line(Vector2(card.position.x+52.0,card.position.y+67.0),Vector2(card.end.x-52.0,card.position.y+67.0),Color(0.93,0.76,0.44,0.55*alpha),1.6,true)
+	# 首次收录 / 新纪录徽记。
+	var badge:=""
+	if bool(catch_reward.get("is_new",false)):
+		badge="首次收录"
+	elif bool(catch_reward.get("is_record",false)):
+		badge="新纪录"
+	if badge!="":
+		var badge_rect:=Rect2(card.end.x-126.0,card.position.y+22.0,102.0,28.0)
+		draw_style_box(Wood.box(Color(0.77,0.37,0.17,alpha),Color(1.0,0.85,0.55,alpha),1,8),badge_rect)
+		draw_string(g.font,Vector2(badge_rect.position.x,badge_rect.position.y+20.0),badge,HORIZONTAL_ALIGNMENT_CENTER,102.0,16,Color(1.0,0.93,0.72,alpha))
+	# 鱼图与光环。
+	var halo:=Vector2(640.0,card.position.y+131.0)
+	draw_circle(halo,68.0,Color(1.0,0.88,0.51,0.08*alpha))
+	draw_arc(halo,68.0+2.0*sin(tt*4.0),0,TAU,48,Color(1.0,0.88,0.53,0.20*alpha),1.4,true)
+	var bounce:=sin(tt*4.2)*2.4*(1.0-clampf((tt-1.2)/1.0,0.0,1.0))
+	Art.paint(self,fish_id,Vector2(640.0,card.position.y+129.0+bounce),3.25)
+	# 鱼名、体长与市价。
+	var fish_name:=str(Data.NAMES[clampi(int(catch_reward.get("index",fish)),0,Data.NAMES.size()-1)])
+	var name_y:=card.position.y+211.0
+	draw_string_outline(g.font,Vector2(title_x,name_y),fish_name,HORIZONTAL_ALIGNMENT_CENTER,card.size.x,30,4,Color(0.08,0.04,0.02,alpha))
+	draw_string(g.font,Vector2(title_x,name_y),fish_name,HORIZONTAL_ALIGNMENT_CENTER,card.size.x,30,Color(1.0,0.92,0.7,alpha))
+	var detail:="体长 %d 厘米   ·   市价 %d 文"%[int(catch_reward.get("cm",0)),int(catch_reward.get("price",0))]
+	centered(detail,card.position.y+246.0,20,Color(1.0,0.9,0.65,alpha),title_x,card.size.x)
+	draw_line(Vector2(card.position.x+62.0,card.position.y+260.0),Vector2(card.end.x-62.0,card.position.y+260.0),Color(0.93,0.76,0.44,0.35*alpha),1.2,true)
+	# 说明行与下一竿提示。
+	var footer:="已录入《沙河鱼谱》"
+	if bool(catch_reward.get("is_new",false)):
+		footer="首次收录   ·   已录入《沙河鱼谱》"
+	elif bool(catch_reward.get("is_record",false)):
+		footer="新纪录   ·   已录入《沙河鱼谱》"
+	if bool(catch_reward.get("saved",false)):
+		footer+="   ·   省下一枚饵"
+	centered(footer,card.position.y+284.0,15,Color(1.0,0.87,0.56,alpha),title_x,card.size.x)
+	if not result.begins_with("钓到"):
+		centered(result,card.position.y+304.0,15,Color(1.0,0.79,0.48,alpha),title_x,card.size.x)
+	else:
+		centered("再按 空格 / 左键 抛下一竿",card.position.y+302.0,14,Color(0.93,0.9,0.76,0.78*alpha),title_x,card.size.x)
+	# 围绕卡片闪烁的金屑与四角星光。
+	var spark_a:=appear*(1.0-smoothstep(2.0,2.8,tt))
+	if spark_a>0.001:
+		for i in range(18):
+			var ang:=float(i)*2.39996+0.35*sin(clock*0.6+i)
+			var rad:=184.0+26.0*sin(float(i)*1.7)+18.0*sin(tt*1.5+i)
+			var p:=center+Vector2(cos(ang),sin(ang)*0.84)*rad
+			var tw:=0.35+0.65*pow(0.5+0.5*sin(clock*3.2+i*1.9),2.0)
+			var spark_col:=Color(1.0,0.9,0.58,0.8*spark_a*tw)
+			if i%3==0:
+				_sparkle(p,5.0+tw*4.0,spark_col,clock*0.35)
+			else:
+				draw_circle(p,1.6+tw*1.4,spark_col)
 
 func _hint() -> String:
 	if state==READY:
 		var missing:=_missing_reason()
 		return missing if missing!="" else "长按 空格 / 左键 蓄力 · 松开抛竿"
 	if state==RESULT:
+		if not catch_reward.is_empty() and result.begins_with("钓到"):
+			return "鱼获已入囊 · 再按 空格 / 左键 抛下一竿"
 		return result if result!="" else "再按 空格 / 左键 抛下一竿"
 	match state:
 		CHARGE: return "蓄力中 · 松开抛竿"
@@ -757,23 +964,16 @@ func _draw_hud() -> void:
 	draw_rect(Rect2(0,752,1280,48),Color(0.04,0.11,0.13,0.88))
 	draw_line(Vector2(0,752),Vector2(1280,752),Color("c69a59"),1.6)
 	draw_string(g.font,Vector2(0,783),"空格 / 左键  抛竿·提竿·收线      A / D  稳压鱼线      B  换饵      R  换竿      C  渔具制作      Esc  离开",HORIZONTAL_ALIGNMENT_CENTER,1280,16,Color("f4e0af"))
-	# 鱼获展示。
-	if state==RESULT and result.begins_with("钓到"):
-		var card:=Rect2(492,198,300,162)
-		draw_style_box(Wood.card("173536","d2a35c",14),card)
-		Art.paint(self,Data.NAMES[fish],Vector2(640,258),2.05)
-		words(Vector2(520,340),result,17,Color("ffe8b0"),250)
-
 func _draw() -> void:
 	_draw_scene()
 	var hand:=_draw_hero()
 	var tip: Vector2=hand
 	if Gear.active_rod(g)!="":
 		tip=_draw_rod(hand)
-		_draw_grip_hand()
 	_draw_line_and_bobber(tip)
 	_draw_status()
 	_draw_hud()
+	_draw_catch_feedback()
 	# 镜头落入身后视角的开场淡入。
 	if intro<0.4:
 		draw_rect(Rect2(0,0,1280,800),Color(0.02,0.05,0.06,0.55*(1.0-intro/0.4)))

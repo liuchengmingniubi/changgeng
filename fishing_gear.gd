@@ -79,7 +79,8 @@ static func recipe(item: String) -> Dictionary:
 static func bag_used(g: Node) -> int:
 	var used := 0
 	for item in g.inventory:
-		if int(g.inventory[item]) > 0:
+		# 与 equipment.count_items / bag_stacks 一致：图鉴、典籍等《藏书》不占行囊格。
+		if int(g.inventory[item]) > 0 and not str(item).begins_with("《"):
 			used += 1
 	return used
 

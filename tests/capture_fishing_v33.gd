@@ -1,6 +1,6 @@
 extends SceneTree
 ## Visual regression capture for V0.33 (run WITHOUT --headless).
-## Outputs: previews/v033/fishing_ready.png, fishing_craft.png, fishing_fight.png
+## Outputs: fishing_ready / fishing_craft / fishing_fight / fishing_cast / fishing_bite / fishing_catch.png
 
 const Fishing=preload("res://village_fishing.gd")
 const Gear=preload("res://fishing_gear.gd")
@@ -44,9 +44,11 @@ func run() -> void:
 	f.queue_redraw()
 	var ready_shot: Image=await snap("res://previews/v033/fishing_ready.png")
 	# 持竿与抬高机位的像素回归（1280x800、白昼、最终机位）：
-	# 1) 右手掌中心是恢复后的肤色，不是原先直接盖在手上的金色竿身。
+	# 1) 竿在人物前景层：右手处不再是肤色覆盖，而是名匠竿的浅金高光压在手上。
 	var palm:=ready_shot.get_pixel(677,659)
-	assert(palm.r>190.0/255.0 and palm.r-palm.g>36.0/255.0 and palm.g-palm.b>30.0/255.0,"grip should cover rod with palm skin: %s"%palm)
+	var grip_glint:=ready_shot.get_pixel(676,658)
+	assert(grip_glint.r>0.92 and grip_glint.g>0.84 and grip_glint.b<0.68,"rod highlight should sit over right hand: %s"%grip_glint)
+	assert(not (palm.r>190.0/255.0 and palm.r-palm.g>36.0/255.0 and palm.g-palm.b>30.0/255.0),"skin must no longer paint over the rod: %s"%palm)
 	# 2) 世界整体上提 82px：旧水面高度 y=340 上方、现 y=260 已是蓝绿色河水而非天空。
 	var upper_water:=ready_shot.get_pixel(400,260)
 	assert(upper_water.b>upper_water.r+35.0/255.0,"raised waterline not visible at y=260: %s"%upper_water)
@@ -69,6 +71,44 @@ func run() -> void:
 	f.queue_redraw()
 	f.step(0.22,0.0)
 	await snap("res://previews/v033/fishing_fight.png")
+	# 抛投弧线与 BITE 提示，供验收空中浮标落点、空中文点与咬钩提示。
+	f.phase(Fishing.CAST)
+	f.held=false
+	f.t=0.25
+	f.power=0.82
+	f.bait_used="酒香谷饵"
+	f.queue_redraw()
+	await snap("res://previews/v033/fishing_cast.png")
+	f.phase(Fishing.BITE)
+	f.t=0.28
+	f.clock=3.1
+	f.fish=4
+	f.bait_used="酒香谷饵"
+	f.queue_redraw()
+	await snap("res://previews/v033/fishing_bite.png")
+	# 钓到鱼：出水跃起与展示卡两个阶段。
+	f.phase(Fishing.FIGHT)
+	f.held=true
+	f.power=0.82
+	f.fish=4
+	f.bait_saved=true
+	f.bait_used="酒香谷饵"
+	f.rng.seed=2026033
+	f.land_fish()
+	assert(f.state==Fishing.RESULT and not f.catch_reward.is_empty())
+	assert(str(f.catch_reward.get("id",""))=="赤尾鳟" and int(f.catch_reward.get("price",0))==58)
+	f.t=0.30
+	f.clock=3.4
+	f.queue_redraw()
+	await snap("res://previews/v033/fishing_catch_leap.png")
+	f.t=1.05
+	f.clock=4.0
+	f.queue_redraw()
+	var catch_shot:Image=await snap("res://previews/v033/fishing_catch.png")
+	assert(bool(f.catch_reward.get("is_new",false)) and bool(f.catch_reward.get("saved",false)))
+	var card_teal:=catch_shot.get_pixel(470,175)
+	assert(card_teal.g>card_teal.r and card_teal.r<0.12 and card_teal.g>0.15 and card_teal.g<0.30 and card_teal.b>0.15,"catch card should cover the centre: %s"%card_teal)
+	print("PASS foreground rod, catch card and reward state")
 	print("CAPTURE DONE")
 	g.queue_free()
 	await process_frame

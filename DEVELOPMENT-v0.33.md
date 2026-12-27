@@ -152,3 +152,38 @@ $env:APPDATA = Join-Path $PWD '_userdata'
 - `tests/smoke.gd`：退出码 0，`PASS: complete opening, out-of-order exploration, crafting, relationships, save/load`。
 
 修订文件：`village_fishing.gd`、`tests/capture_fishing_v33.gd`、`previews/v033/fishing_{ready,craft,fight}.png`、本开发日志。仍未改 ChatGPT 原工作目录、美术素材、数值数据或主线/旧系统接口。运行环境无法把截图回传为模型可视图，像素回归已确认手/竿/水面/木台的位置关系，最终手感仍需在实机窗口复核。
+
+## 实机美术修订第二轮（2026-12-27，“钓竿放人物前面、加强钓获反馈、找 bug”）
+
+本轮仍只改垂钓表现、交互缺陷和测试；没有改 `fishing_data.gd` 的鱼价/权重、`fishing_gear.gd` 的配方/属性数值，也没有改任何素材或 ChatGPT 原目录。
+
+### 1. 钓竿在人物前景，遮挡由手改回竿
+
+- 上一轮的“把原画手掌小片重新画在竿上”已撤销：删除 `_draw_grip_hand()`、`FISH_HAND_PATCH` 和 `_draw()` 中在竿之后的掌片覆盖。现在绘制顺序是 `_draw_scene → _draw_hero → _draw_rod → _draw_line_and_bobber → HUD → 钓获反馈`，浅金竿身、握柄缠绳、尾帽和高光完整地压在人物右手前面，不再出现“手盖住竿”的断层。
+- 握点仍为背身右手的 `FISH_GRIP_LOCAL=(182,240)`，竿身从手心斜向右上伸出；`READY/CHARGE/CAST/WAIT/BITE/FIGHT` 的倾角、弯竿与竿梢高光保持。新增竿身右下软阴影、握柄尾帽、咬钩时竿梢金色星光（参考像素农事/沙盒游戏里醒目的手持工具和即时符号反馈）。
+
+### 2. 钓到鱼的三段演出
+
+- 原右下角小字结果卡替换为 `_draw_catch_feedback()`：① `land_fish()` 将鱼种、体长、市价、首次/新纪录、省饵与水面起点写入 `catch_reward`；② 鱼从落水点带飞溅水珠跃到屏幕中心，卡片随后弹出；③ `Wood.card("123437","edc372",18)` 木匣展示 `上 钩 了！`、大号鱼图、鱼名、`体长 … 厘米 · 市价 … 文`、`首次收录`/`新纪录` 徽记、`已录入《沙河鱼谱》` 与省饵说明/下一竿提示。
+- 演出带背景压暗、金橙放射光、水圈白沫、18 枚金屑与四角星、轻弹跳，约 2 秒后收束为稳定的结算卡；普通收线成功、放生/逃鱼/线断、油布包支线结果都走同一个状态机，失败不会残留上一尾鱼的奖励。旧 `_hint()` 及旧输入键位不变，按空格/左键即可继续下一竿。
+- 新增 `catch_reward` 由 `finish(message, reward={})` 写入，`phase(next!=RESULT)` 自动清空；没有新增存档字段（体长和鱼谱仍按原 `river_book` 保存）。
+
+### 3. 本轮定位并修掉的 4 个实际 bug
+
+1. **最后一枚饵的权重丢失**：`press(false)` 先扣饵，`_weights_now()` 再查库存时看到 0，会改用空饵权重，导致最后一枚酒香谷饵/草虫团失去偏好。现在 `_weights_now(source_bait)` 与 `pick(bait_used)` 固定按“这一竿真正抛出的饵”算权重，即使库存已归零也不回退；显示仍保留 `display_bait()`。
+2. **藏书被错误算作背包格**：`Gear.bag_used()` 原先把 `《…》` 也算一格，而 `equipment.count_items()` / `bag_stacks.sync()` 排除藏书，制作面板因此可能虚报“背包已满”。已统一排除规则，并加 39 占位 + 铜锭/粗布 + 藏书（行囊实际 41 格）可继续制作的回归断言。
+3. **扣饵后 HUD/分页背包/自动存档未同步**：扣饵成功时立刻 `g.bag_stacks.sync(g)`、`g.update_hud()`、`g.mark_dirty()`，避免底部库存与背包页显示旧数量或读档丢失；测试比对扣饵后 `bag_stacks.sync` 快照一致。
+4. **空中浮标就有水圈**：`_draw_line_and_bobber` 原先不分状态给飞行中的浮标画涟漪，且落点没有清晰预告。现在 `CAST` 只画飞行虚线、拖尾和提前荡开的落点涟漪，落水后才在浮标下画水圈；`WAIT/BITE/FIGHT` 的水圈强度随状态变化，`FIGHT` 鱼线颜色随张力变暖并出现水珠/扇形水线。
+
+### 4. 本轮验证与截图
+
+- `tests/capture_fishing_v33.gd` 更新：`READY` 截图新增“竿的浅金高光 `(676,658)` 在右手前、旧肤色谓词在 `(677,659)` 不成立”断言，并由 `snap()` 返回 `Image`；新增 `fishing_cast.png`、`fishing_bite.png`、`fishing_catch_leap.png`、`fishing_catch.png` 四张 1280×800 实机截图。钓获段断言 `state==RESULT`、鱼名赤尾鳟、市价 58、`is_new`/`saved` 与卡片中心青色 `(470,175)`，输出 `PASS foreground rod, catch card and reward state`。
+- `tests/fishing_gear_v33.gd` 追加最后一枚饵权重等于 `Data.weights(...,"麦糠团", lure)`、空饵权重不同、扣饵后分页背包快照同步、藏书不计入 `bag_used` 的断言；`tests/fishing_v31.gd` 追加 `catch_reward` 的鱼种/价格/起点断言与阶段切换清空、失败清空断言。
+- 最终可复现命令与结果（工作区根、Godot 4.3、APPDATA 指向 `_userdata`）：
+  - `--headless --path . --script res://tests/fishing_gear_v33.gd` → 8 条 `PASS`，退出码 0；
+  - `--headless --path . --script res://tests/fishing_v31.gd` → `PASS 3 piers, casts, fights, escape, journal, save, sale, recipe, use, full inventory, missed bite`，退出码 0；
+  - `--headless --path . --script res://tests/smoke.gd` → PASS，退出码 0；
+  - `--headless --path . --script res://tests/last_shoes_v32.gd` → PASS，退出码 0；
+  - 非无头 `--path . --resolution 1280x800 --script res://tests/capture_fishing_v33.gd --quit-after 600` → 7 张 `CAPTURE ... (1280, 800)`、两条 PASS 与 `CAPTURE DONE`，退出码 0。截图不能在本执行环境直接回显，已用 Pillow 逐张检查中心卡片底色、区域均值/极差与 ASCII 灰度构图；最终实机观感请打开 `previews/v033/fishing_catch.png`、`fishing_ready.png` 或运行游戏验收。
+
+本轮文件：`village_fishing.gd`、`fishing_gear.gd`、`tests/fishing_gear_v33.gd`、`tests/fishing_v31.gd`、`tests/capture_fishing_v33.gd`、`previews/v033/fishing_{ready,fight,cast,bite,catch_leap,catch}.png`（`fishing_craft.png` 未变）。

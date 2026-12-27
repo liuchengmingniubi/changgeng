@@ -138,6 +138,14 @@ func run() -> void:
 	assert(Gear.can_craft(g,"麦糠团").ok)
 	assert(Gear.craft(g,"麦糠团").ok and int(g.inventory["麦糠团"])==3)
 	g.inventory.clear()
+	# 《》藏书是与 equipment / bag_stacks 一致的“非行囊格”。
+	g.inventory.clear(); g.coins=100
+	for i in range(39): g.inventory["占位%d"%i]=1
+	g.inventory["《沙河见闻》"]=1
+	g.inventory["铜锭"]=1; g.inventory["粗布"]=1
+	assert(Gear.bag_used(g)==41 and g.equipment.count_items(g)==41)
+	assert(Gear.can_craft(g,"短竹手竿").ok, "藏书不应让渔具制作虚报背包已满")
+	g.inventory.clear()
 	# 五种竿各有五项数值，高配竿至少一项严格更高且整体更强。
 	for item in Gear.ROD_ORDER:
 		var s:=Gear.stats(item)
@@ -188,7 +196,14 @@ func run() -> void:
 	assert(f.state==Fishing.CAST and f.bait_used=="麦糠团")
 	assert(int(g.inventory.get("麦糠团",0))==0 and Gear.active_bait(g)=="")
 	assert(f.display_bait()=="麦糠团")
-	assert(f._weights_now(f.bait_used).size()==6 and f._weights_now(f.bait_used)[0]>0.0)
+	var used_weights:Array[float]=f._weights_now(f.bait_used)
+	var expected_weights:Array[float]=Data.weights(f.pier,Data.is_deep(f.effective_power()),f.rain,Data.is_night(int(g.time_minutes)),"麦糠团",int(Gear.stats("短竹手竿").lure))
+	assert(used_weights.size()==6 and used_weights==expected_weights, "最后一枚饵抛出后仍须按所用饵计算这一竿的权重")
+	assert(used_weights!=f._weights_now(), "饵耗尽后按空饵计算会丢掉本竿的饵偏好")
+	# 扣饵后分页背包和 HUD 立即同步，不应等到下一次制作/钓起才更新。
+	var synced_snapshot:=JSON.stringify(g.flags.get("bag_stacks",[]))
+	var fresh_cells:Array=g.bag_stacks.sync(g)
+	assert(JSON.stringify(fresh_cells)==synced_snapshot, "抛竿扣饵后应立刻同步分页背包")
 	f.held=false; f.phase(Fishing.READY); f.result=""
 	f.press(true)
 	assert(f.state==Fishing.RESULT and f.result.contains("还没有鱼饵"))
