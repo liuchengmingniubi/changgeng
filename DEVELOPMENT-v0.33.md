@@ -222,6 +222,9 @@ $env:APPDATA = Join-Path $PWD '_userdata'
 
 ### 6. 验证结果（Godot 4.3，工作区根，`APPDATA` 指向 `_userdata`）
 
+- 黄昏补完：`_sky_stops()` 增加 `940–1080` 的落日色带（`2f4a6b → 8a6a78 → e0a066`），太阳随 `dusk_k` 下沉到 `y=172` 并由浅金转橘红，远山/对岸/水面按 `dusk_k` 各混入暖紫与金褐；`1080–1150` 的入夜头一小时保留余温，不再一刀切成深蓝。雨天不再画太阳圆盘，改为三圈漫射灰光。
+- `tests/capture_fishing_art.gd` 的黄昏帧改到 17:00（`time_minutes=1020`），并断言地平线附近 `r > b-0.02`（实拍 `(154,146,160)` 的暖紫、`(82,86,112)` 的蓝紫）。
+
 - `--headless --path . --script res://tests/fishing_gear_v33.gd` → 8 条 `PASS`；
 - `--headless --path . --script res://tests/fishing_v31.gd` → `PASS 3 piers, casts, fights, …`；
 - `--headless --path . --script res://tests/smoke.gd` → `PASS: complete opening, out-of-order exploration, crafting, relationships, save/load`；

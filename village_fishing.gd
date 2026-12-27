@@ -599,10 +599,22 @@ func _ramp(stops: Array, t: float) -> Color:
 
 func _sky_stops() -> Array:
 	if Data.is_night(int(g.time_minutes)):
+		var m:=int(g.time_minutes)
+		# 入夜头一小时仍留一点落日的余温，避免 18:00 一刀切成深蓝。
+		if m>=1080 and m<1150:
+			return [Color("101a30"),Color("27304f"),Color("5b4a5e")]
 		return [Color("0b1424"),Color("1d2a44"),Color("44506b")]
 	if rain:
 		return [Color("475c69"),Color("6b7f88"),Color("9aa7a4")]
+	if _is_dusk():
+		return [Color("2f4a6b"),Color("8a6a78"),Color("e0a066")]
 	return [Color("5c9cb9"),Color("8fbcc8"),Color("d5d8b9")]
+
+func _dusk_k() -> float:
+	return clampf((float(int(g.time_minutes))-940.0)/150.0,0.0,1.0) if not Data.is_night(int(g.time_minutes)) else 0.0
+
+func _is_dusk() -> bool:
+	return _dusk_k()>0.02
 
 func _cloud(at: Vector2, s: float, col: Color) -> void:
 	draw_circle(at+Vector2(-27,5)*s,15.0*s,col)
@@ -625,8 +637,14 @@ func _draw_sky(night: bool) -> void:
 			var sy:=fposmod(float(i)*53.0+17.0,204.0)+8.0
 			var tw:=0.38+0.4*sin(clock*1.4+float(i)*1.7)
 			draw_circle(Vector2(sx,sy),1.0+0.6*maxf(0.0,sin(float(i)*2.3)),Color(0.9,0.93,1.0,tw))
-	var sun_at:=Vector2(1074,84)
-	if night:
+	# 太阳在黄昏往下沉，颜色由浅金转橘红；雨天换成一片漫射灰光。
+	var dusk:=_dusk_k()
+	var sun_at:=Vector2(1074,lerpf(84.0,172.0,dusk))
+	if rain:
+		for i in range(3):
+			draw_circle(Vector2(1074,96),58.0+float(i)*30.0,Color(0.88,0.91,0.92,0.05))
+		draw_circle(Vector2(1074,96),40.0,Color(0.86,0.89,0.9,0.22))
+	elif night:
 		for i in range(4):
 			draw_circle(sun_at+Vector2(8,-6),42.0+float(i)*14.0,Color(0.72,0.8,1.0,0.05))
 		draw_circle(sun_at+Vector2(8,-6),29.0,Color("ece6cb"))
@@ -634,11 +652,13 @@ func _draw_sky(night: bool) -> void:
 		for i in range(3):
 			draw_circle(sun_at+Vector2(1.0+float(i)*7.0,-1.0-float(i)*5.0),2.3,Color(0.8,0.78,0.7,0.45))
 	else:
+		var core:=Color("fff6d2").lerp(Color("ffcf8a"),dusk)
+		var halo:=Color(1.0,0.93,0.7).lerp(Color(1.0,0.78,0.55),dusk)
 		for i in range(4):
-			draw_circle(sun_at,34.0+float(i)*16.0,Color(1.0,0.93,0.7,0.06))
-		draw_circle(sun_at,32.0,Color("f7e6a8"))
-		draw_circle(sun_at,25.0,Color("fff6d2"))
-		draw_line(sun_at+Vector2(-54,0),sun_at+Vector2(54,0),Color(1.0,0.95,0.8,0.10),3.0,true)
+			draw_circle(sun_at,34.0+float(i)*(16.0+8.0*dusk),Color(halo.r,halo.g,halo.b,0.06+0.02*dusk))
+		draw_circle(sun_at,32.0+4.0*dusk,halo)
+		draw_circle(sun_at,25.0,core)
+		draw_line(sun_at+Vector2(-54-30*dusk,0),sun_at+Vector2(54+30*dusk,0),Color(1.0,0.95,0.8,0.10+0.10*dusk),3.0,true)
 	# 云层：分速度漂移，低层更慢，制造一点空气层次。
 	var cloud_col:=Color(0.86,0.9,0.93,0.10 if night else 0.20)
 	for i in range(4):
@@ -668,6 +688,12 @@ func _draw_dunes(night: bool) -> void:
 	var far:=Color("16273a") if night else (Color("4c6569") if rain else Color("5a7d89"))
 	var mid:=Color("1a2e37") if night else (Color("3f585c") if rain else Color("476d76"))
 	var near:=Color("1c322e") if night else (Color("3a5446") if rain else Color("436a56"))
+	# 黄昏给远景统一压一层暖紫，近处留下偏金的受光。
+	var dusk:=_dusk_k()
+	if dusk>0.0 and not night:
+		far=far.lerp(Color("6d5d7a"),dusk*0.42)
+		mid=mid.lerp(Color("5b4f5c"),dusk*0.36)
+		near=near.lerp(Color("4e463b"),dusk*0.34)
 	# 最远山脊：混天空色做空气透视，山体分带渐变而不是一整块平涂。
 	var top_far:=PackedVector2Array([Vector2(0,286),Vector2(94,196),Vector2(186,238),Vector2(292,164),Vector2(388,226),Vector2(516,180),Vector2(632,240),Vector2(738,190),Vector2(858,244),Vector2(968,174),Vector2(1088,232),Vector2(1200,188),Vector2(1280,224)])
 	_ridge_bands(top_far,[0.0,9.0,26.0,62.0,340.0],far.lerp(haze,0.34),far.lerp(haze,0.66))
@@ -709,6 +735,11 @@ func _draw_bank(night: bool) -> void:
 	var grass:=Color("1e372a") if night else (Color("3a5240") if rain else Color("43613e"))
 	var lit:=Color("2b4a36") if night else (Color("4e6a4a") if rain else Color("5b7b4c"))
 	var soil:=Color("2a2418") if night else (Color("40372a") if rain else Color("4a3a25"))
+	var dusk:=_dusk_k()
+	if dusk>0.0 and not night:
+		grass=grass.lerp(Color("5a5240"),dusk*0.30)
+		lit=lit.lerp(Color("77694c"),dusk*0.34)
+		soil=soil.lerp(Color("5c4530"),dusk*0.26)
 	draw_rect(Rect2(0,330,1280,20),soil)
 	# 草叶：位置与高度都由索引决定，保持稳定不闪烁。
 	for i in range(168):
@@ -742,6 +773,11 @@ func _draw_water(night: bool) -> void:
 	var wtop:=Color("15364a") if night else (Color("3f6a74") if rain else Color("4b93a6"))
 	var wmid:=Color("0f2b39") if night else (Color("2c525c") if rain else Color("2f7386"))
 	var wdeep:=Color("081d29") if night else (Color("1b3b45") if rain else Color("1d5262"))
+	var dusk:=_dusk_k()
+	if dusk>0.0 and not night:
+		wtop=wtop.lerp(Color("7a6a80"),dusk*0.40)
+		wmid=wmid.lerp(Color("54506b"),dusk*0.40)
+		wdeep=wdeep.lerp(Color("33304a"),dusk*0.36)
 	for i in range(14):
 		var k:=float(i)/13.0
 		var col:Color

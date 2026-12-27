@@ -83,10 +83,12 @@ func run() -> void:
 	print("PASS day art: sky %.3f step, %d plank seams, beam %.3f vs %.3f at x=%d" % [worst,seams,beam,plain,beam_x])
 
 	# 黄昏 / 夜晚 / 雨天三种状态。
-	g.time_minutes=1080
+	g.time_minutes=1020
 	f.clock=5.0
 	f.queue_redraw()
-	await snap("res://previews/v033/art_dusk.png")
+	var dusk: Image=await snap("res://previews/v033/art_dusk.png")
+	var dusk_horizon:=dusk.get_pixel(640,150)
+	assert(dusk_horizon.r>dusk_horizon.b-0.02,"dusk sky should warm up near the horizon: %s"%dusk_horizon)
 	g.time_minutes=1290
 	f.clock=6.5
 	f.queue_redraw()
